@@ -246,3 +246,80 @@ test("Story 18.11: zero outbound requests during a PNG export", async ({ page })
 
   expect(requests).toEqual([])
 })
+
+// Episode 36 release check — the funnel and referral links added in
+// Episode 36 render plan-dependent CALLOUTS (which hand-off, which topic),
+// but every URL must stay a fixed constant: no table, column or index name,
+// query text or literal value from the plan may reach a link, and nothing
+// may be requested while analyzing. Runs on the real captured samples,
+// whose identifiers and literals are listed below, and opens every node so
+// every snapshot-review hand-off variant renders.
+const PLAN_DERIVED = {
+  postgres: ["customers", "orders", "customer_id", "amount_cents", "orders_customer_id_idx", "C07", "C07-city3", "paid", "city", "country"],
+  sqlserver: ["Customers", "Orders", "CustomerId", "IX_Orders_CustomerId", "PlanReaderCapture", "C07", "C07-city3", "paid", "Country", "City"],
+}
+const ALLOWED_CAMPAIGNS = new Set([
+  "postgres_plan_handoff",
+  "sqlserver_plan_handoff",
+  "snowflake_plan_handoff",
+  "postgres_snapshot_review",
+  "creator_credit",
+  "header_professional_help",
+  "brand_byline",
+])
+
+for (const [engine, file] of [
+  ["postgres", "captured-correlated-filter-nested-loop.json"],
+  ["postgres", "captured-parallel-hash-join-sort-spill.json"],
+  ["sqlserver", "captured-correlated-filter-key-lookup.xml"],
+] as const) {
+  test(`Episode 36: ${file} — no requests, and every outbound link is a fixed tagged URL with no plan-derived text`, async ({ page }) => {
+    await page.goto("/")
+    await expect(page.getByTestId("paste-textarea")).toBeVisible()
+    const requests: string[] = []
+    page.on("request", (req) => requests.push(req.url()))
+
+    await page.getByTestId("paste-textarea").fill(loadFixture(engine, file))
+    await page.getByRole("button", { name: ANALYZE_BUTTON }).click()
+    await expect(page.getByTestId("plan-result")).toBeVisible()
+
+    const hrefs = new Set<string>()
+    const collect = async () => {
+      const links = await page.evaluate(() =>
+        [...document.querySelectorAll("a[href]")]
+          .map((a) => ({ href: (a as HTMLAnchorElement).href, rel: a.getAttribute("rel") ?? "" }))
+          .filter((l) => new URL(l.href).origin !== location.origin),
+      )
+      for (const link of links) {
+        hrefs.add(link.href)
+        expect(link.rel, link.href).toContain("noreferrer")
+      }
+    }
+    await collect()
+    // Open every node's detail panel (dispatching the click directly: an
+    // open panel can cover the next card), so every hand-off variant renders.
+    const cards = page.getByTestId("plan-node-card")
+    const count = await cards.count()
+    for (let i = 0; i < count; i++) {
+      await cards.nth(i).dispatchEvent("click")
+      await expect(page.getByTestId("detail-panel")).toBeVisible()
+      await collect()
+    }
+    await page.waitForTimeout(500)
+
+    expect(requests).toEqual([])
+    expect(hrefs.size).toBeGreaterThan(0)
+    // The PostgreSQL captures carry findings the snapshot review covers.
+    if (engine === "postgres") expect([...hrefs].some((h) => new URL(h).pathname === "/snapshot")).toBe(true)
+    for (const href of hrefs) {
+      const url = new URL(href)
+      expect(url.origin, href).toBe("https://walstack.io")
+      expect(url.hash, href).toBe("")
+      expect(url.searchParams.get("utm_source"), href).toBe("planreader")
+      expect(url.searchParams.get("utm_medium"), href).toBe("tool")
+      expect(ALLOWED_CAMPAIGNS.has(url.searchParams.get("utm_campaign") ?? ""), href).toBe(true)
+      const decoded = decodeURIComponent(href)
+      for (const token of PLAN_DERIVED[engine]) expect(decoded.includes(token), `${token} in ${href}`).toBe(false)
+    }
+  })
+}
