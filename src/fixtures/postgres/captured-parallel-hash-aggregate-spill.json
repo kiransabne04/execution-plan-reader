@@ -1,0 +1,286 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Aggregate",
+      "Strategy": "Hashed",
+      "Partial Mode": "Finalize",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 151258.06,
+      "Total Cost": 157945.56,
+      "Plan Rows": 200000,
+      "Plan Width": 20,
+      "Actual Startup Time": 247.796,
+      "Actual Total Time": 294.580,
+      "Actual Rows": 200000,
+      "Actual Loops": 1,
+      "Output": ["customer_id", "count(*)", "sum(amount_cents)"],
+      "Group Key": ["orders.customer_id"],
+      "Planned Partitions": 16,
+      "HashAgg Batches": 17,
+      "Peak Memory Usage": 2065,
+      "Disk Usage": 31264,
+      "Shared Hit Blocks": 352,
+      "Shared Read Blocks": 14354,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 9233,
+      "Temp Written Blocks": 22311,
+      "Plans": [
+        {
+          "Node Type": "Gather",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 72997.65,
+          "Total Cost": 121508.06,
+          "Plan Rows": 400000,
+          "Plan Width": 20,
+          "Actual Startup Time": 119.493,
+          "Actual Total Time": 193.398,
+          "Actual Rows": 590176,
+          "Actual Loops": 1,
+          "Output": ["customer_id", "(PARTIAL count(*))", "(PARTIAL sum(amount_cents))"],
+          "Workers Planned": 2,
+          "Workers Launched": 2,
+          "Single Copy": false,
+          "Shared Hit Blocks": 352,
+          "Shared Read Blocks": 14354,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 6271,
+          "Temp Written Blocks": 16163,
+          "Plans": [
+            {
+              "Node Type": "Aggregate",
+              "Strategy": "Hashed",
+              "Partial Mode": "Partial",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 71997.65,
+              "Total Cost": 80508.06,
+              "Plan Rows": 200000,
+              "Plan Width": 20,
+              "Actual Startup Time": 108.062,
+              "Actual Total Time": 158.045,
+              "Actual Rows": 196725,
+              "Actual Loops": 3,
+              "Output": ["customer_id", "PARTIAL count(*)", "PARTIAL sum(amount_cents)"],
+              "Group Key": ["orders.customer_id"],
+              "Planned Partitions": 16,
+              "HashAgg Batches": 17,
+              "Peak Memory Usage": 2065,
+              "Disk Usage": 30920,
+              "Shared Hit Blocks": 352,
+              "Shared Read Blocks": 14354,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 6271,
+              "Temp Written Blocks": 16163,
+              "Workers": [
+                {
+                  "Worker Number": 0,
+                  "Actual Startup Time": 99.763,
+                  "Actual Total Time": 148.073,
+                  "Actual Rows": 195008,
+                  "Actual Loops": 1,
+                  "HashAgg Batches": 17,
+                  "Peak Memory Usage": 2065,
+                  "Disk Usage": 27664,
+                  "JIT": {
+                    "Functions": 10,
+                    "Options": {
+                      "Inlining": false,
+                      "Optimization": false,
+                      "Expressions": true,
+                      "Deforming": true
+                    },
+                    "Timing": {
+                      "Generation": {
+                        "Deform": 0.169,
+                        "Total": 0.389
+                      },
+                      "Inlining": 0.000,
+                      "Optimization": 0.269,
+                      "Emission": 4.650,
+                      "Total": 5.308
+                    }
+                  },
+                  "Shared Hit Blocks": 67,
+                  "Shared Read Blocks": 4536,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 1951,
+                  "Temp Written Blocks": 5249
+                },
+                {
+                  "Worker Number": 1,
+                  "Actual Startup Time": 105.062,
+                  "Actual Total Time": 152.139,
+                  "Actual Rows": 196080,
+                  "Actual Loops": 1,
+                  "HashAgg Batches": 17,
+                  "Peak Memory Usage": 2065,
+                  "Disk Usage": 24584,
+                  "JIT": {
+                    "Functions": 10,
+                    "Options": {
+                      "Inlining": false,
+                      "Optimization": false,
+                      "Expressions": true,
+                      "Deforming": true
+                    },
+                    "Timing": {
+                      "Generation": {
+                        "Deform": 0.224,
+                        "Total": 0.486
+                      },
+                      "Inlining": 0.000,
+                      "Optimization": 0.270,
+                      "Emission": 5.359,
+                      "Total": 6.115
+                    }
+                  },
+                  "Shared Hit Blocks": 122,
+                  "Shared Read Blocks": 4474,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 1939,
+                  "Temp Written Blocks": 4854
+                }
+              ],
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": true,
+                  "Async Capable": false,
+                  "Relation Name": "orders",
+                  "Schema": "public",
+                  "Alias": "orders",
+                  "Startup Cost": 0.00,
+                  "Total Cost": 23039.33,
+                  "Plan Rows": 833333,
+                  "Plan Width": 8,
+                  "Actual Startup Time": 0.022,
+                  "Actual Total Time": 26.335,
+                  "Actual Rows": 666667,
+                  "Actual Loops": 3,
+                  "Output": ["id", "customer_id", "created_at", "status", "amount_cents"],
+                  "Shared Hit Blocks": 352,
+                  "Shared Read Blocks": 14354,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Workers": [
+                    {
+                      "Worker Number": 0,
+                      "Actual Startup Time": 0.023,
+                      "Actual Total Time": 24.389,
+                      "Actual Rows": 626008,
+                      "Actual Loops": 1,
+                      "Shared Hit Blocks": 67,
+                      "Shared Read Blocks": 4536,
+                      "Shared Dirtied Blocks": 0,
+                      "Shared Written Blocks": 0,
+                      "Local Hit Blocks": 0,
+                      "Local Read Blocks": 0,
+                      "Local Dirtied Blocks": 0,
+                      "Local Written Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0
+                    },
+                    {
+                      "Worker Number": 1,
+                      "Actual Startup Time": 0.020,
+                      "Actual Total Time": 24.310,
+                      "Actual Rows": 625056,
+                      "Actual Loops": 1,
+                      "Shared Hit Blocks": 122,
+                      "Shared Read Blocks": 4474,
+                      "Shared Dirtied Blocks": 0,
+                      "Shared Written Blocks": 0,
+                      "Local Hit Blocks": 0,
+                      "Local Read Blocks": 0,
+                      "Local Dirtied Blocks": 0,
+                      "Local Written Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Settings": {
+      "work_mem": "1MB",
+      "enable_sort": "off",
+      "enable_indexscan": "off",
+      "enable_bitmapscan": "off"
+    },
+    "Planning": {
+      "Shared Hit Blocks": 151,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning Time": 0.283,
+    "Triggers": [
+    ],
+    "JIT": {
+      "Functions": 37,
+      "Options": {
+        "Inlining": false,
+        "Optimization": false,
+        "Expressions": true,
+        "Deforming": true
+      },
+      "Timing": {
+        "Generation": {
+          "Deform": 0.542,
+          "Total": 1.346
+        },
+        "Inlining": 0.000,
+        "Optimization": 0.958,
+        "Emission": 16.136,
+        "Total": 18.440
+      }
+    },
+    "Execution Time": 320.020
+  }
+]

@@ -7,13 +7,14 @@
 // how buried or explicit the underlying engine's own signal is.
 
 import type { SpillInfo } from "../parsers/normalize"
-import { formatNumber } from "./format"
+import { formatNumber, processCoverage } from "./format"
 import type { Rule } from "./types"
 
 function describeSpill(spill: SpillInfo): string {
   const parts: string[] = []
   if (spill.bytesLocal !== undefined && spill.bytesLocal > 0) {
-    parts.push(`${formatNumber(spill.bytesLocal)} bytes to local disk`)
+    const coverage = processCoverage(spill)
+    parts.push(`${coverage.atLeast}${formatNumber(spill.bytesLocal)} bytes to local disk${coverage.suffix}`)
   }
   if (spill.bytesRemote !== undefined && spill.bytesRemote > 0) {
     parts.push(`${formatNumber(spill.bytesRemote)} bytes to remote disk`)
@@ -36,7 +37,8 @@ export const diskSpill: Rule = (node) => {
         `This ${node.rawOperatorLabel} operation didn't fit in the memory it was given and spilled ${detail}. ` +
         `Disk is far slower than memory, so this is usually a significant and fixable cost — increasing available memory ` +
         `(work_mem on Postgres, the memory grant on SQL Server, a bigger warehouse on Snowflake) or reducing the row/column ` +
-        `volume feeding this operator are the usual fixes.`,
+        `volume feeding this operator are the usual fixes.` +
+        processCoverage(node.spill).note,
       provenance: {
         threshold: "spill occurred (engine-reported, no app-side threshold)",
         computed: detail,

@@ -182,7 +182,14 @@ function operatorInternalsSection(node: PlanNode): StatSection | undefined {
         isWarning: original !== undefined && node.hash.batches !== original,
       })
     }
-    if (node.hash.peakMemoryKb !== undefined) rows.push({ label: "Peak memory", value: `${formatNumber(node.hash.peakMemoryKb)} kB` })
+    if (node.hash.peakMemoryKb !== undefined) {
+      // Story 36.2: in a parallel plan PostgreSQL reports the largest single
+      // process's peak, not a total — say so rather than imply a total.
+      rows.push({
+        label: node.hash.peakIsLargestProcess ? "Peak memory (largest process)" : "Peak memory",
+        value: `${formatNumber(node.hash.peakMemoryKb)} kB`,
+      })
+    }
     return rows.length > 0 ? { heading: "Hash internals", rows } : undefined
   }
 
@@ -192,9 +199,13 @@ function operatorInternalsSection(node: PlanNode): StatSection | undefined {
     if (node.sort.spaceUsedKb !== undefined) {
       rows.push({
         label: "Sort space",
-        value: `${formatNumber(node.sort.spaceUsedKb)} kB${node.sort.spaceType ? ` (${node.sort.spaceType})` : ""}`,
+        value: `${node.sort.partial ? "at least " : ""}${formatNumber(node.sort.spaceUsedKb)} kB${node.sort.spaceType ? ` (${node.sort.spaceType})` : ""}${sortCoverageText(node.sort)}`,
         isWarning: node.sort.spaceType === "disk",
       })
+    }
+    // Story 36.2: each process's own figure, so the total can be checked.
+    for (const process of node.sort.perProcess ?? []) {
+      rows.push({ label: `· ${process.label}`, value: `${formatNumber(process.kb)} kB${process.type ? ` (${process.type})` : ""}` })
     }
     return rows.length > 0 ? { heading: "Sort internals", rows } : undefined
   }
@@ -248,4 +259,11 @@ export function buildExpertSections(node: PlanNode): StatSection[] {
     parallelismSection(node),
     outputColumnsSection(node),
   ].filter((s): s is StatSection => s !== undefined && ((s.rows?.length ?? 0) > 0 || !!s.freeText))
+}
+
+function sortCoverageText(sort: NonNullable<PlanNode["sort"]>): string {
+  const { processesReported: reported, processesExpected: expected } = sort
+  if (reported === undefined || expected === undefined) return ""
+  if (sort.partial) return `, ${reported} of ${expected} processes reported`
+  return reported > 1 ? `, total of ${reported} processes` : ""
 }

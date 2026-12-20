@@ -202,7 +202,12 @@ function rowsIo(node: PlanNode): StatRow[] {
 function rowsSpill(node: PlanNode): StatRow[] {
   if (!node.spill?.occurred) return []
   const parts: string[] = []
-  if (node.spill.bytesLocal) parts.push(`${formatNumber(node.spill.bytesLocal)} bytes local`)
+  if (node.spill.bytesLocal) {
+    // Story 36.2: a summed parallel figure says how many processes it covers.
+    const { processesReported: reported, processesExpected: expected, partial } = node.spill
+    const coverage = reported !== undefined && expected !== undefined ? (partial ? ` (${reported} of ${expected} processes reported)` : reported > 1 ? ` across ${reported} processes` : "") : ""
+    parts.push(`${partial ? "at least " : ""}${formatNumber(node.spill.bytesLocal)} bytes local${coverage}`)
+  }
   if (node.spill.bytesRemote) parts.push(`${formatNumber(node.spill.bytesRemote)} bytes remote`)
   const detail = parts.length > 0 ? parts.join(", ") : (node.spill.detail ?? "yes")
   return [{ label: "Spilled to disk", value: detail }]

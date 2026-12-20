@@ -6,7 +6,7 @@
 // docs/10-node-stats-field-catalog.md, the authoritative source for every
 // mapping below.
 
-import { computeCacheHitRatio, normalizeJoinLogicalType, type ParallelInfo, type PlanNode } from "../normalize"
+import { computeCacheHitRatio, normalizeJoinLogicalType, type ParallelInfo, type PlanNode, type ProcessFigure, type SortInfo } from "../normalize"
 
 type Attributes = Record<string, string | number>
 
@@ -125,13 +125,7 @@ export function derivePostgresExtendedFields(
   // Type` are populated together with `Sort Method` in real Postgres
   // output, so presence of the method alone is enough to gate the whole
   // sub-object.
-  const sortMethod = toText(attrs["Sort Method"])
-  const sortSpaceUsedKb = toNumber(attrs["Sort Space Used"])
-  const sortSpaceTypeRaw = toText(attrs["Sort Space Type"])
-  const sort =
-    sortMethod !== undefined || sortSpaceUsedKb !== undefined
-      ? { method: sortMethod, spaceUsedKb: sortSpaceUsedKb, spaceType: sortSpaceTypeRaw === "Disk" ? ("disk" as const) : sortSpaceTypeRaw === "Memory" ? ("memory" as const) : undefined }
-      : undefined
+  const sort = deriveSort(attrs)
 
   // Episode 24, Story 24.4 — Hash nodes only.
   const hashBuckets = toNumber(attrs["Hash Buckets"])
@@ -242,14 +236,92 @@ function derivePerWorker(value: string | number | undefined): ParallelInfo["perW
   }
 }
 
-function deriveSpill(attrs: Attributes): PlanNode["spill"] {
-  if (attrs["Sort Space Type"] === "Disk") {
-    const kb = toNumber(attrs["Sort Space Used"])
-    return { occurred: true, bytesLocal: kb !== undefined ? kb * 1024 : undefined, detail: "external sort" }
+/** Episode 36, Story 36.2 — the raw entries of Postgres's per-worker
+ * `Workers` array (JSON format, or the same shape the TEXT parser builds). */
+function workerEntries(attrs: Attributes): Record<string, unknown>[] {
+  const raw = attrs["Workers"]
+  if (typeof raw !== "string") return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null) : []
+  } catch {
+    return []
   }
-  const diskUsageKb = toNumber(attrs["Disk Usage"])
-  if (diskUsageKb !== undefined && diskUsageKb > 0) {
-    return { occurred: true, bytesLocal: diskUsageKb * 1024, detail: "hash spill" }
+}
+
+function workerLabel(entry: Record<string, unknown>, i: number): string {
+  const n = entry["Worker Number"]
+  return `Worker ${typeof n === "number" ? n : i}`
+}
+
+function spaceType(raw: unknown): "memory" | "disk" | undefined {
+  return raw === "Disk" ? "disk" : raw === "Memory" ? "memory" : undefined
+}
+
+/** Sort figures for the leader (node level) and every worker that reported
+ * one. In a parallel plan the node-level `Sort Space Used` is the leader's
+ * own sort only, so counting it alone understated a parallel spill (3.1 MB
+ * of 9.1 MB on the captured plan). */
+function sortProcesses(attrs: Attributes): ProcessFigure[] {
+  const out: ProcessFigure[] = []
+  const leaderKb = toNumber(attrs["Sort Space Used"])
+  if (leaderKb !== undefined) out.push({ label: "Leader", kb: leaderKb, type: spaceType(attrs["Sort Space Type"]) })
+  workerEntries(attrs).forEach((w, i) => {
+    const kb = toNumber(w["Sort Space Used"] as string | number | undefined)
+    if (kb !== undefined) out.push({ label: workerLabel(w, i), kb, type: spaceType(w["Sort Space Type"]) })
+  })
+  return out
+}
+
+function deriveSort(attrs: Attributes): SortInfo | undefined {
+  const workerMethod = workerEntries(attrs).map((w) => w["Sort Method"]).find((m): m is string => typeof m === "string" && m.length > 0)
+  const method = toText(attrs["Sort Method"]) ?? workerMethod
+  const processes = sortProcesses(attrs)
+  if (method === undefined && processes.length === 0) return undefined
+  const anyDisk = processes.some((p) => p.type === "disk")
+  const counted = anyDisk ? processes.filter((p) => p.type === "disk") : processes
+  // A process that went to disk names an external method; prefer it over
+  // the leader's in-memory method when they differ.
+  const diskMethod = anyDisk
+    ? [toText(attrs["Sort Space Type"]) === "Disk" ? toText(attrs["Sort Method"]) : undefined, ...workerEntries(attrs).filter((w) => w["Sort Space Type"] === "Disk").map((w) => w["Sort Method"])].find(
+        (m): m is string => typeof m === "string" && m.length > 0,
+      )
+    : undefined
+  return {
+    method: diskMethod ?? method,
+    spaceUsedKb: counted.length > 0 ? counted.reduce((sum, p) => sum + p.kb, 0) : undefined,
+    spaceType: anyDisk ? "disk" : processes.find((p) => p.type !== undefined)?.type,
+    perProcess: processes.length > 1 ? processes : undefined,
+    processesReported: counted.length > 1 ? counted.length : undefined,
+  }
+}
+
+/** Hash aggregate (PostgreSQL 13+) `Disk Usage`, leader plus workers. */
+function hashAggDiskProcesses(attrs: Attributes): ProcessFigure[] {
+  const out: ProcessFigure[] = []
+  const leaderKb = toNumber(attrs["Disk Usage"])
+  if (leaderKb !== undefined) out.push({ label: "Leader", kb: leaderKb, type: "disk" })
+  workerEntries(attrs).forEach((w, i) => {
+    const kb = toNumber(w["Disk Usage"] as string | number | undefined)
+    if (kb !== undefined) out.push({ label: workerLabel(w, i), kb, type: "disk" })
+  })
+  return out
+}
+
+function deriveSpill(attrs: Attributes): PlanNode["spill"] {
+  const sort = deriveSort(attrs)
+  if (sort?.spaceType === "disk") {
+    return {
+      occurred: true,
+      bytesLocal: sort.spaceUsedKb !== undefined ? sort.spaceUsedKb * 1024 : undefined,
+      detail: "external sort",
+      processesReported: sort.processesReported,
+    }
+  }
+  const hashAgg = hashAggDiskProcesses(attrs).filter((p) => p.kb > 0)
+  if (hashAgg.length > 0) {
+    const kb = hashAgg.reduce((sum, p) => sum + p.kb, 0)
+    return { occurred: true, bytesLocal: kb * 1024, detail: "hash spill", processesReported: hashAgg.length > 1 ? hashAgg.length : undefined }
   }
   return undefined
 }

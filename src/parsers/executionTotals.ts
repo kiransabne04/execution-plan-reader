@@ -58,6 +58,30 @@ function postgresProcessCount(gather: PlanNode): number {
   return finite(launched) && launched >= 0 ? launched + 1 : 1
 }
 
+/** Inside a parallel section every participating process runs the node
+ * once, so its loop count is the number of processes that ran it. Sort and
+ * spill figures are summed over the processes that reported one
+ * (`extendedFields.ts`); when fewer reported than ran — e.g. PostgreSQL
+ * before 11, which printed only the leader's sort — the sum is a lower
+ * bound and is marked partial so every display can say "at least". */
+function markPostgresProcessCoverage(node: PlanNode, processes: number): void {
+  // A figure with no per-worker entries came from one process (the leader,
+  // or the single worker when the leader did not participate).
+  if (node.sort?.spaceUsedKb !== undefined) {
+    node.sort.processesReported ??= 1
+    node.sort.processesExpected = processes
+    node.sort.partial = node.sort.processesReported < processes
+  }
+  if (node.spill?.occurred && node.spill.bytesLocal !== undefined) {
+    node.spill.processesReported ??= 1
+    node.spill.processesExpected = processes
+    node.spill.partial = node.spill.processesReported < processes
+  }
+  // PostgreSQL reports a parallel hash table's peak memory as the largest
+  // single process's peak, not a total.
+  if (node.hash?.peakMemoryKb !== undefined) node.hash.peakIsLargestProcess = true
+}
+
 function annotatePostgres(node: PlanNode, divisor: number, seen: Set<string>): void {
   if (seen.has(node.id)) return
   seen.add(node.id)
@@ -65,6 +89,8 @@ function annotatePostgres(node: PlanNode, divisor: number, seen: Set<string>): v
   const loops = finite(node.loops) && node.loops > 0 ? node.loops : 1
   if (finite(node.actualTimeMs)) node.actualInclusiveTimeMs = (node.actualTimeMs * loops) / divisor
   if (finite(node.actualRows)) node.actualTotalRows = node.actualRows * loops
+
+  if (divisor > 1) markPostgresProcessCoverage(node, loops)
 
   const childDivisor = PG_GATHER_TYPES.has(node.operatorType) ? postgresProcessCount(node) : divisor
   for (const child of node.children) annotatePostgres(child, childDivisor, seen)

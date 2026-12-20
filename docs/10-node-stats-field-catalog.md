@@ -158,6 +158,8 @@ These are two different questions and the field catalog keeps them separate:
 
 ## 6. Disk spill
 
+> **Episode 36:** PostgreSQL parallel sort and hash-aggregate disk figures are summed over the leader and every worker, with partial coverage labelled — see §8a.
+
 | Concept | Postgres source | SQL Server source | Snowflake source |
 |---|---|---|---|
 | Spill occurred | Inferable from `Sort Method` containing `"external"` (e.g. `"external merge"` vs. `"quicksort"`/`"top-N heapsort"` which stay in memory), or from Hash node's `Batches` exceeding 1 (indicates the hash table spilled to multiple batches on disk) | `<Warnings><SpillToTempDb SpillLevel="N"/></Warnings>` element — directly present when a Sort or Hash operation spills to tempdb | `local_disk_io`/`remote_disk_io` values under an operator's execution-time breakdown being non-zero indicates spill; more explicitly, `spilling.bytes_spilled_local_storage`/`spilling.bytes_spilled_remote_storage` — a TOP-LEVEL `spilling` object in OPERATOR_STATISTICS, a sibling of `io`, not nested inside it (corrected in Episode 33 — see note below) |
@@ -173,6 +175,8 @@ These are two different questions and the field catalog keeps them separate:
 **Correction (Episode 33) — Snowflake pruning nesting bug**: similarly, `derivePruning()` read `partitions_assigned` from `row.attributes` — wrong container (the real fields live under a top-level `pruning` object under `statistics`, not `attributes`) AND a field name Snowflake's real schema doesn't contain at all (the real field is `partitions_scanned`). `pruning.partitionsScanned` would have come back `undefined` for every real Snowflake TableScan, ever — `poor-partition-pruning` could never have fired against genuinely pasted Snowflake data, only against this app's own (wrongly-shaped) test fixtures. Fixed; `high-partition-count-scan.json` was corrected to the real shape. Also newly captured on the same object: `partitions_pruned_by_snowflake_optima` (`PruningInfo.partitionsPrunedByOptima`, Story 33.7).
 
 ## 7. Time (actual, and the cumulated-vs-per-execution distinction)
+
+> **Episode 36:** the derived totals PlanReader now shows (inclusive/self time, total rows), and their approximations, are in §8a. The SQL Server "summed across threads" convention below describes the raw `actualTimeMs` field only; displays use the slowest thread.
 
 | Concept | Postgres source | SQL Server source | Snowflake source |
 |---|---|---|---|
@@ -193,6 +197,42 @@ These are two different questions and the field catalog keeps them separate:
 | Actual rows produced | `Actual Rows` (per-loop average, same convention as time above) | `ActualRows` (per thread, in `RunTimeInformation`) | `OPERATOR_STATISTICS` per-operator row output count |
 | Estimated rows | `Plan Rows` | `EstimateRows` | Row-count estimate isn't always exposed the same way for every operator type — Snowflake's optimizer is dynamic enough that a directly comparable "estimated rows" figure isn't guaranteed on every operator the way it is in Postgres/SQL Server's static cost-based plans |
 | Rows read vs. rows returned (scan-level) | `Actual Rows` reflects rows *returned after* any `Filter`; `Rows Removed by Filter` gives the discarded count, letting you reconstruct rows read | `ActualRowsRead` vs `ActualRows` — SQL Server exposes both directly as separate fields on scan operators | Comparable via `TableScan`'s row output plus partition-pruning stats, though not a single unified "rows read" field |
+
+## 8a. Execution totals: method, approximations and limitations (Episode 36, Story 36.2)
+
+**Supersedes** the time/row arithmetic described in §7–§8 wherever they disagree. One module, `src/parsers/executionTotals.ts`, derives three figures for every node when a plan is parsed, and every display and rule reads them (self-time badge, contribution %, rank, heatmap, edge widths, card stats, rule runtime shares): `actualInclusiveTimeMs`, `actualSelfTimeMs`, `actualTotalRows`. The raw engine fields (`actualTimeMs`, `actualRows`, `loops`) are kept unchanged for the expert panel. Every expectation in `src/parsers/__tests__/executionTotals.test.ts` is derived from a real capture's own raw fields (`scripts/capture-samples/`), never a hard-coded millisecond value.
+
+### What each figure means
+
+| Figure | PostgreSQL | SQL Server | Snowflake |
+|---|---|---|---|
+| Inclusive time (≈ wall-clock, node + subtree) | `Actual Total Time × Actual Loops ÷ P`, where P = processes running the parallel section (loop count of the Gather's first child; 1 outside a Gather) | Slowest thread's `ActualElapsedms` (row mode: already includes children); batch mode: own time + children's inclusive; no runtime counters: sum of children's inclusive | not reported (undefined) |
+| Self time (node alone) | inclusive − Σ children's inclusive (CTE bodies excluded), floored at 0 | row mode: reported − Σ children, floored at 0; batch mode: reported; no counters: undefined (not 0) | undefined |
+| Total rows | `Actual Rows × Actual Loops` (sum over loops and processes) | `ActualRows` summed over threads (already all executions) | as reported |
+| Estimate vs actual (bad-row-estimate) | both per loop | `EstimateRows × (EstimateRebinds + EstimateRewinds + 1)` vs `ActualRows` (SSMS "Estimated Number of Rows for All Executions") | as reported |
+| Buffers / temp blocks (cumulative work) | own = node − Σ children (CTE bodies excluded), floored at 0. Node-level counters already include every worker (verified: 13,048 temp blocks written = leader + 4,183 + 4,247 on the spill capture) | per-operator counters, summed over threads; used as is | per-operator, as is |
+| Sort space / hash-aggregate Disk Usage | leader (node level) + every worker in `Workers[]`, summed; marked partial when fewer processes reported than ran the node | memory grant is per query (§6) | spill bytes per operator |
+| Hash table peak memory | in a parallel section PostgreSQL reports the **largest single process's** peak; labelled "Peak memory (largest process)", never summed | n/a | n/a |
+
+### Approximations, with measured size on the real captures
+
+1. **Parallel time is an average over processes, not the slowest process (PostgreSQL).** `Actual Total Time` is averaged over the processes that ran the node, so dividing `time × loops` by P gives the average process. Wall-clock is closer to the slowest one. On the spill capture's Partial Aggregate the average is 168.3 ms; the leader, derived as `3 × 168.277 − 165.945 − 164.901`, took 174.0 ms (−3.3%). Per-worker times exist only with `VERBOSE`, so the average is used everywhere for consistency. Effect: a skewed parallel section is understated, and the Gather above it shows correspondingly more self time.
+2. **Rounded per-loop rows (PostgreSQL 17 and older).** `Actual Rows` is rounded to an integer per loop, so `rows × loops` can be off by up to `loops ÷ 2`. Real capture: the inner Index Scan reports `rows=7 loops=1000` = 7,000, while its parent Nested Loop proves the true total is 6,668 (+5.0%). PostgreSQL 18 prints two decimals (`rows=6.67`), giving 6,670 (+0.03%) — and the TEXT parser now reads it (it previously dropped every actual figure from an 18 text plan; `captured-correlated-filter-nested-loop-pg18.txt`).
+3. **Self time by subtraction (both engines).** Pipelined operators interleave with their children, so "own time" is the standard approximation (also used by explain.depesz.com, SSMS operator times): parent inclusive minus children's inclusive. It can undercount below zero — e.g. a Gather whose average-based children exceed its own wall-clock, or a SQL Server exchange whose threads started late — and is floored at 0 rather than shown negative.
+4. **SQL Server slowest thread ≈ wall-clock.** Correct when threads overlap (the usual case). Thread 0 (coordinator) often reports 0 for operators under an exchange and is ignored by taking the maximum. Exchange (Parallelism) operators include time spent waiting for producers/consumers (CXPACKET/CXCONSUMER), so their self time partly reflects skew elsewhere rather than work in the exchange.
+5. **SQL Server mixed row/batch plans.** A batch-mode child under a row-mode parent contributes own + children, so the parent's subtraction stays consistent. Without `ActualExecutionMode` (older servers/plans) every operator is treated as row mode.
+6. **Summed per-process peaks (PostgreSQL sort / hash-aggregate disk).** Each process reports its own peak; peaks need not coincide, so the sum is an upper bound on the space in use at one moment and an exact figure for "space each process needed". Capture: sort 3,200 + 3,056 + 3,056 = 9,312 kB (previously reported as 3,200); hash aggregate 30,920 + 27,664 + 24,584 = 83,168 kB (previously 30,920).
+7. **Partial process coverage.** If fewer processes reported a sort/spill figure than ran the node (PostgreSQL before 11 printed only the leader's sort), the sum is a lower bound: every display says "at least" and "N of M processes reported".
+8. **Timing overhead.** `EXPLAIN ANALYZE` reads the clock around every row; nodes producing many rows or loops carry visible overhead (PostgreSQL docs). Not corrected for; percentages describe the instrumented run.
+
+### Known limitations (not approximations — data PlanReader does not have)
+
+- PostgreSQL TEXT plans: `Buffers:` lines are kept as raw text and not parsed into numbers, so buffer/temp findings (`temp-io`, `buffer-cache-inefficiency`) need JSON format. Worker-level `Buffers:` lines are discarded, never written over the node's own.
+- PostgreSQL TEXT and JSON name aggregates differently (`group_aggregate`/`hash_aggregate` from text labels vs `aggregate` from JSON `Node Type`); figures are unaffected.
+- PostgreSQL Memoize and per-worker hash-join statistics are not summed across processes.
+- A PostgreSQL CTE read by several CTE Scans has its time charged to whichever scan pulled the rows.
+- SQL Server plans without `ActualElapsedms` (pre-2016 SP1 actual plans) have no per-operator time; SQL Server CPU time (`ActualCPUms`) is not used.
+- Snowflake reports no per-operator elapsed time; only percentages of the query.
 
 ---
 

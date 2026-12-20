@@ -194,8 +194,30 @@ export interface DmlInfo {
  * without `EXPLAIN (ANALYZE)` never reports either. */
 export interface SortInfo {
   method?: string
+  /** Episode 36, Story 36.2 — in a parallel plan, the SUM over every
+   * process that reported a figure (leader plus each worker): the
+   * node-level `Sort Space Used` is the leader's alone, each worker's is in
+   * `Workers[]`. When any process went to disk this sums the disk figures
+   * only. Each is that process's own peak, so the sum is an upper bound on
+   * the space in use at one moment. */
   spaceUsedKb?: number
   spaceType?: "memory" | "disk"
+  /** One entry per process that reported, only when there is more than one. */
+  perProcess?: ProcessFigure[]
+  /** Processes that reported a figure / processes that ran the node (set
+   * only inside a parallel section, by `executionTotals.ts`). */
+  processesReported?: number
+  processesExpected?: number
+  /** True when fewer processes reported than ran the node: `spaceUsedKb`
+   * is then a lower bound, and every display says "at least". */
+  partial?: boolean
+}
+
+/** Episode 36, Story 36.2 — one process's own figure in a parallel plan. */
+export interface ProcessFigure {
+  label: string
+  kb: number
+  type?: "memory" | "disk"
 }
 
 /** Episode 24, Story 24.4 — Postgres-specific, Hash nodes only. `batches`/
@@ -208,7 +230,13 @@ export interface HashInfo {
   buckets?: number
   batches?: number
   originalBatches?: number
+  /** In a parallel plan PostgreSQL reports the LARGEST single process's
+   * peak here, not a total (see `peakIsLargestProcess`). */
   peakMemoryKb?: number
+  /** Episode 36, Story 36.2 — set inside a parallel section, where each
+   * process builds or shares the hash table and the reported peak is the
+   * maximum over processes. */
+  peakIsLargestProcess?: boolean
 }
 
 /** Episode 24, Story 24.10 — Postgres-specific, Memoize nodes only. */
@@ -271,6 +299,12 @@ export interface SpillInfo {
   bytesRemote?: number
   /** Engine-specific free text (e.g. SQL Server's spill level, sort vs. hash spill). */
   detail?: string
+  /** Episode 36, Story 36.2 — Postgres parallel plans: `bytesLocal` is the
+   * sum over the processes that reported (leader + workers). These say how
+   * many did, out of how many ran the node; `partial` marks a lower bound. */
+  processesReported?: number
+  processesExpected?: number
+  partial?: boolean
 }
 
 /** `partitionsScanned`/`partitionsTotal` are Snowflake-specific — no

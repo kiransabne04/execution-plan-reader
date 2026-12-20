@@ -13,6 +13,7 @@ import { computeContributionPercent } from "../../graph/detailPanel/computeContr
 import { comparableRowCounts, inclusiveTimeMs, selfTimeMs, totalActualRows, annotateExecutionTotals } from "../executionTotals"
 import { collectNodes, type PlanNode } from "../normalize"
 import { parsePostgresJsonPlan } from "../postgres/parseJsonPlan"
+import { parsePostgresTextPlan } from "../postgres/textParser"
 import { parseSqlServerShowplanXml } from "../sqlserver/parseShowplanXml"
 
 const FIXTURES = path.resolve(__dirname, "../../fixtures")
@@ -178,5 +179,161 @@ describe("Story 36.2 — findings on the real Postgres spill capture", () => {
       const w = scan.warnings.find((x) => x.ruleId === "seq-scan-on-large-table")!
       expect(w.shortText).toContain(`(${(scan.actualRows! * scan.loops!).toLocaleString("en-US")} rows)`)
     }
+  })
+})
+
+// Story 36.2 follow-up — parallel figures PostgreSQL reports per process.
+// Expected values are read from each capture's own raw output.
+describe("Story 36.2 — per-process sort and hash-aggregate figures (PostgreSQL)", () => {
+  const rawJson = (rel: string) => JSON.parse(read(rel)) as Array<{ Plan: Record<string, unknown> }>
+  const rawNodes = (n: Record<string, unknown>): Record<string, unknown>[] => [n, ...((n.Plans as Record<string, unknown>[] | undefined) ?? []).flatMap(rawNodes)]
+  const workersOf = (n: Record<string, unknown>) => (n.Workers as Record<string, unknown>[] | undefined) ?? []
+  const diskSort = (root: PlanNode) => collectNodes(root).find((n) => n.sort?.spaceType === "disk")!
+  const textSortDiskKb = (text: string) => [...text.matchAll(/Sort Method: external merge\s+Disk: (\d+)kB/g)].map((m) => Number(m[1]))
+  const textHashAggDiskKb = (text: string, partialLabel = "Partial HashAggregate") => {
+    const section = text.slice(text.indexOf(partialLabel))
+    const end = section.indexOf("->", partialLabel.length)
+    return [...section.slice(0, end).matchAll(/Disk Usage: (\d+)kB/g)].map((m) => Number(m[1]))
+  }
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  const findings = (root: PlanNode) => collectNodes(applyRules(root, buildPlanContext(root))).flatMap((n) => n.warnings)
+
+  it("JSON: sums the leader's and every worker's sort disk use, without double-counting", () => {
+    const raw = rawNodes(rawJson("postgres/captured-parallel-hash-join-sort-spill.json")[0].Plan).find((n) => n["Sort Space Type"] === "Disk")!
+    const expected = (raw["Sort Space Used"] as number) + sum(workersOf(raw).map((w) => w["Sort Space Used"] as number))
+    const sort = diskSort(pgParallelSpill()).sort!
+    expect(sort.spaceUsedKb).toBe(expected)
+    expect(sort.perProcess?.map((p) => p.label)).toEqual(["Leader", "Worker 0", "Worker 1"])
+    expect(sort).toMatchObject({ processesReported: 3, processesExpected: 3, partial: false })
+  })
+
+  it("JSON: the findings state the total and how many processes it covers", () => {
+    const texts = findings(pgParallelSpill()).map((w) => w.shortText)
+    expect(texts).toContainEqual(expect.stringMatching(/^Sort spilled 9\.1 MB to disk across 3 processes \(external merge\)/))
+    expect(texts).toContainEqual(expect.stringMatching(/bytes to local disk across 3 processes/))
+  })
+
+  it.each(["captured-parallel-hash-join-sort-spill.txt", "captured-parallel-hash-join-sort-spill-verbose.txt"])(
+    "TEXT (%s): reads every worker's sort line and keeps the leader's own figure",
+    (file) => {
+      const text = read(`postgres/${file}`)
+      const kb = textSortDiskKb(text)
+      expect(kb).toHaveLength(3)
+      const sort = diskSort(parsePostgresTextPlan(text)).sort!
+      expect(sort.spaceUsedKb).toBe(sum(kb))
+      expect(sort.perProcess?.[0]).toEqual({ label: "Leader", kb: kb[0], type: "disk" })
+      expect(sort.partial).toBe(false)
+    },
+  )
+
+  it("TEXT VERBOSE: a worker's Buffers line does not overwrite the node's own", () => {
+    const text = read("postgres/captured-parallel-hash-join-sort-spill-verbose.txt")
+    const sortBlock = text.slice(text.indexOf("Sort Method: external merge"))
+    const leaderBuffers = sortBlock.match(/Buffers: (.+)/)![1].trim()
+    expect(diskSort(parsePostgresTextPlan(text)).attributes["Buffers"]).toBe(leaderBuffers)
+  })
+
+  it("JSON and TEXT: sums hash-aggregate Disk Usage over the leader and workers", () => {
+    const raw = rawNodes(rawJson("postgres/captured-parallel-hash-aggregate-spill.json")[0].Plan).find((n) => n["Partial Mode"] === "Partial")!
+    const expectedJson = (raw["Disk Usage"] as number) + sum(workersOf(raw).map((w) => w["Disk Usage"] as number))
+    const jsonNode = collectNodes(parsePostgresJsonPlan(read("postgres/captured-parallel-hash-aggregate-spill.json"))).find((n) => n.attributes["Partial Mode"] === "Partial")!
+    expect(jsonNode.spill).toMatchObject({ bytesLocal: expectedJson * 1024, processesReported: 3, processesExpected: 3, partial: false })
+
+    const text = read("postgres/captured-parallel-hash-aggregate-spill.txt")
+    const kb = textHashAggDiskKb(text)
+    expect(kb).toHaveLength(3)
+    const textNode = collectNodes(parsePostgresTextPlan(text)).find((n) => n.rawOperatorLabel === "Partial HashAggregate")!
+    expect(textNode.spill).toMatchObject({ bytesLocal: sum(kb) * 1024, processesReported: 3, partial: false })
+  })
+
+  it("TEXT: maps Partial/Finalize aggregates like their JSON Node Type, keeping the label", () => {
+    const nodes = collectNodes(parsePostgresTextPlan(read("postgres/captured-parallel-hash-aggregate-spill.txt")))
+    const partial = nodes.find((n) => n.rawOperatorLabel === "Partial HashAggregate")!
+    const finalize = nodes.find((n) => n.rawOperatorLabel === "Finalize HashAggregate")!
+    expect([partial.operatorType, finalize.operatorType]).toEqual(["hash_aggregate", "hash_aggregate"])
+    expect([partial.attributes["Partial Mode"], finalize.attributes["Partial Mode"]]).toEqual(["Partial", "Finalize"])
+    const group = collectNodes(parsePostgresTextPlan(read("postgres/captured-parallel-hash-join-sort-spill.txt"))).filter((n) => /GroupAggregate$/.test(n.rawOperatorLabel))
+    expect(group.map((n) => n.operatorType)).toEqual(["group_aggregate", "group_aggregate"])
+  })
+
+  it("TEXT: detects a hash-aggregate spill that is not in a parallel section", () => {
+    const text = read("postgres/captured-parallel-hash-aggregate-spill.txt")
+    const finalize = collectNodes(parsePostgresTextPlan(text)).find((n) => n.rawOperatorLabel === "Finalize HashAggregate")!
+    const kb = Number(text.split("\n").find((l) => l.includes("Disk Usage") && text.indexOf(l) < text.indexOf("Gather"))!.match(/Disk Usage: (\d+)kB/)![1])
+    expect(finalize.spill).toMatchObject({ occurred: true, bytesLocal: kb * 1024 })
+    expect(finalize.spill?.processesExpected).toBeUndefined()
+  })
+
+  it("labels a figure partial, and says 'at least', when some processes did not report", () => {
+    // PostgreSQL before 11 printed only the leader's sort: simulate by
+    // dropping the workers' sort figures from the real capture.
+    const plan = rawJson("postgres/captured-parallel-hash-join-sort-spill.json")
+    for (const n of rawNodes(plan[0].Plan)) {
+      for (const w of workersOf(n)) {
+        delete w["Sort Space Used"]
+        delete w["Sort Method"]
+        delete w["Sort Space Type"]
+      }
+    }
+    const root = parsePostgresJsonPlan(JSON.stringify(plan))
+    const sort = diskSort(root).sort!
+    expect(sort).toMatchObject({ processesReported: 1, processesExpected: 3, partial: true })
+    const texts = findings(root)
+    expect(texts.map((w) => w.shortText)).toContainEqual(expect.stringMatching(/^Sort spilled at least 3\.1 MB to disk \(1 of 3 processes reported\)/))
+    expect(texts.find((w) => w.ruleId === "sort-disk")!.longText).toContain("only 1 of the 3 processes")
+  })
+
+  it("marks a parallel hash table's peak memory as the largest process, not a total", () => {
+    const hash = collectNodes(pgParallelSpill()).find((n) => n.operatorType === "hash")!
+    expect(hash.hash?.peakMemoryKb).toBeDefined()
+    expect(hash.hash?.peakIsLargestProcess).toBe(true)
+  })
+
+  it("leaves a non-parallel sort's figure and wording unchanged", () => {
+    const sort = collectNodes(pgNestedLoop()).find((n) => n.sort)
+    if (sort?.sort) expect(sort.sort.processesExpected).toBeUndefined()
+  })
+})
+
+// PostgreSQL 18 prints actual rows with two decimals. Real 18.x capture of
+// the same query as the PostgreSQL 17 nested-loop sample.
+describe("Story 36.2 — PostgreSQL 18 fractional row counts", () => {
+  const text = () => read("postgres/captured-correlated-filter-nested-loop-pg18.txt")
+  const json = () => read("postgres/captured-correlated-filter-nested-loop-pg18.json")
+
+  it("TEXT: reads actual rows, time and loops from every node (they were all dropped)", () => {
+    const nodes = collectNodes(parsePostgresTextPlan(text()))
+    for (const n of nodes) {
+      expect(n.actualRows, n.rawOperatorLabel).toBeDefined()
+      expect(n.actualTimeMs, n.rawOperatorLabel).toBeDefined()
+      expect(n.loops, n.rawOperatorLabel).toBeDefined()
+    }
+    const header = text().split("\n").find((l) => l.includes("Index Scan using"))!
+    const [, rows, loops] = header.match(/rows=([\d.]+) loops=(\d+)\)/)!
+    const index = nodes.find((n) => n.operatorType === "index_scan")!
+    expect(index.actualRows).toBe(Number(rows))
+    expect(index.actualTotalRows).toBeCloseTo(Number(rows) * Number(loops), 6)
+  })
+
+  it("TEXT and JSON agree on rows, loops and totals", () => {
+    const fromText = collectNodes(parsePostgresTextPlan(text()))
+    const fromJson = collectNodes(parsePostgresJsonPlan(json()))
+    expect(fromText.map((n) => n.actualRows)).toEqual(fromJson.map((n) => n.actualRows))
+    expect(fromText.map((n) => n.loops)).toEqual(fromJson.map((n) => n.loops))
+    expect(fromText.map((n) => n.actualTotalRows)).toEqual(fromJson.map((n) => n.actualTotalRows))
+  })
+
+  it("fractional per-loop rows give a closer total than PostgreSQL 17's rounded figure", () => {
+    // The nested loop's own output is the true count of rows its inner index
+    // scan produced (one output row per matching inner row).
+    const nodes = collectNodes(parsePostgresTextPlan(text()))
+    const join = nodes.find((n) => n.operatorType === "nested_loop_join")!
+    const index = nodes.find((n) => n.operatorType === "index_scan")!
+    const trueTotal = join.actualTotalRows!
+    expect(Math.abs(index.actualTotalRows! - trueTotal) / trueTotal).toBeLessThan(0.005)
+    const pg17 = collectNodes(pgNestedLoop())
+    const pg17Index = pg17.find((n) => n.operatorType === "index_scan")!
+    const pg17Join = pg17.find((n) => n.operatorType === "nested_loop_join")!
+    expect(Math.abs(pg17Index.actualTotalRows! - pg17Join.actualTotalRows!) / pg17Join.actualTotalRows!).toBeGreaterThan(0.04)
   })
 })

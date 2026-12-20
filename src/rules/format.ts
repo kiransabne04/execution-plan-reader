@@ -30,3 +30,26 @@ export function formatBytesCompact(bytes: number): string {
   const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10
   return `${rounded} ${BYTE_UNITS[unitIndex]}`
 }
+
+/** Episode 36, Story 36.2 — how a summed parallel figure is qualified in
+ * text. `reported`/`expected` are processes (leader + workers). Returns
+ * the "at least " prefix for a partial figure, a suffix naming the
+ * coverage, and a sentence explaining a partial figure. Empty strings
+ * outside a parallel section. */
+export function processCoverage(info: { processesReported?: number; processesExpected?: number; partial?: boolean }): {
+  atLeast: string
+  suffix: string
+  note: string
+} {
+  const { processesReported: reported, processesExpected: expected, partial } = info
+  if (reported === undefined || expected === undefined) return { atLeast: "", suffix: "", note: "" }
+  if (partial) {
+    return {
+      atLeast: "at least ",
+      suffix: ` (${reported} of ${expected} processes reported)`,
+      note: ` PostgreSQL reported this figure for only ${reported} of the ${expected} processes that ran this operator, so the real total is higher.`,
+    }
+  }
+  if (reported > 1) return { atLeast: "", suffix: ` across ${reported} processes`, note: "" }
+  return { atLeast: "", suffix: "", note: "" }
+}
