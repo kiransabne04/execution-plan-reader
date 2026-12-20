@@ -337,3 +337,83 @@ describe("Story 36.2 — PostgreSQL 18 fractional row counts", () => {
     expect(Math.abs(pg17Index.actualTotalRows! - pg17Join.actualTotalRows!) / pg17Join.actualTotalRows!).toBeGreaterThan(0.04)
   })
 })
+
+describe("Story 36.2 review — which processes ran a node, and which reported", () => {
+  const pg = (rel: string) => parsePostgresJsonPlan(read(rel))
+  const findings = (root: PlanNode) => collectNodes(applyRules(root, buildPlanContext(root))).flatMap((n) => n.warnings)
+  const sortNode = (root: PlanNode) => collectNodes(root).find((n) => n.operatorType === "sort")!
+
+  it("mixed memory/disk sort: memory processes count as reported, the disk total is the one spilling process", () => {
+    const sort = sortNode(pg("postgres/parallel-sort-mixed-memory-disk.json")).sort!
+    expect(sort.spaceType).toBe("disk")
+    expect(sort.spaceUsedKb).toBe(3000) // worker 0's disk only; 900 + 950 kB were memory
+    expect(sort.processesReported).toBe(3)
+    expect(sort.processesExpected).toBe(3)
+    expect(sort.processesWithDisk).toBe(1)
+    expect(sort.partial).toBe(false)
+    expect(sort.perProcess?.map((p) => p.type)).toEqual(["memory", "disk", "memory"])
+  })
+
+  it("mixed memory/disk sort: findings say how many processes spilled, never 'at least'", () => {
+    const text = findings(pg("postgres/parallel-sort-mixed-memory-disk.json"))
+      .filter((w) => w.ruleId === "sort-disk" || w.ruleId === "disk-spill")
+      .map((w) => `${w.shortText} ${w.longText}`)
+    expect(text.length).toBeGreaterThan(0)
+    for (const t of text) {
+      expect(t).toContain("in 1 of 3 processes")
+      expect(t).not.toContain("at least")
+      expect(t).toContain("not the volume of temporary-file I/O")
+    }
+  })
+
+  it("zero-spill worker (JSON Disk Usage: 0): counted as reported, not missing", () => {
+    const agg = collectNodes(pg("postgres/parallel-hashagg-zero-spill-worker.json")).find((n) => n.spill?.occurred)!
+    expect(agg.spill!.bytesLocal).toBe((4096 + 2048) * 1024)
+    expect(agg.spill!.processesReported).toBe(3)
+    expect(agg.spill!.processesExpected).toBe(3)
+    expect(agg.spill!.processesWithDisk).toBe(2)
+    expect(agg.spill!.partial).toBe(false)
+  })
+
+  it("zero-spill worker (TEXT omits Disk Usage at one batch): same result as JSON", () => {
+    const agg = collectNodes(parsePostgresTextPlan(read("postgres/parallel-hashagg-zero-spill-worker.txt"))).find((n) => n.spill?.occurred)!
+    expect(agg.spill!.bytesLocal).toBe((4096 + 2048) * 1024)
+    expect(agg.spill!.processesReported).toBe(3)
+    expect(agg.spill!.processesWithDisk).toBe(2)
+    expect(agg.spill!.partial).toBe(false)
+  })
+
+  it("repeated execution in a parallel section: loops=999 is not 999 processes", () => {
+    const root = pg("postgres/parallel-nested-loop-repeated-sort.json")
+    const sort = sortNode(root)
+    expect(sort.loops).toBe(999)
+    expect(sort.sort!.spaceUsedKb).toBe(1900 + 2000 + 2100)
+    expect(sort.sort!.processesReported).toBe(3)
+    expect(sort.sort!.processesExpected).toBe(3)
+    expect(sort.sort!.partial).toBe(false)
+    expect(sort.spill!.partial).toBe(false)
+    for (const w of findings(root)) expect(w.shortText).not.toMatch(/at least|of 999/)
+    // Time still divides the summed per-loop time by the processes, not loops.
+    expect(sort.actualInclusiveTimeMs).toBeCloseTo((0.5 * 999) / 3, 6)
+  })
+
+  it("repeated execution with per-worker loops (leader did not participate): 2 processes", () => {
+    const sort = sortNode(pg("postgres/parallel-nested-loop-repeated-sort-verbose.json"))
+    expect(sort.sort!.spaceUsedKb).toBe(2000 + 2100)
+    expect(sort.sort!.processesReported).toBe(2)
+    expect(sort.sort!.processesExpected).toBe(2)
+    expect(sort.sort!.partial).toBe(false)
+  })
+
+  it("a single-process figure in a 3-process section with no worker entries is still partial", () => {
+    const plan = JSON.parse(read("postgres/parallel-sort-mixed-memory-disk.json"))
+    const sortRaw = plan[0].Plan.Plans[0]
+    delete sortRaw.Workers
+    sortRaw["Sort Method"] = "external merge"
+    sortRaw["Sort Space Type"] = "Disk"
+    const sort = sortNode(parsePostgresJsonPlan(JSON.stringify(plan))).sort!
+    expect(sort.processesReported).toBe(1)
+    expect(sort.processesExpected).toBe(3)
+    expect(sort.partial).toBe(true)
+  })
+})

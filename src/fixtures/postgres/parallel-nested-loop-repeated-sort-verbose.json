@@ -1,0 +1,109 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Gather",
+      "Parallel Aware": false,
+      "Startup Cost": 0.0,
+      "Total Cost": 100.0,
+      "Plan Rows": 1000,
+      "Plan Width": 8,
+      "Actual Startup Time": 0.1,
+      "Actual Total Time": 600,
+      "Actual Rows": 999,
+      "Actual Loops": 1,
+      "Workers Planned": 2,
+      "Workers Launched": 2,
+      "Plans": [
+        {
+          "Node Type": "Nested Loop",
+          "Parallel Aware": false,
+          "Startup Cost": 0.0,
+          "Total Cost": 100.0,
+          "Plan Rows": 333,
+          "Plan Width": 8,
+          "Actual Startup Time": 0.1,
+          "Actual Total Time": 590,
+          "Actual Rows": 333,
+          "Actual Loops": 3,
+          "Parent Relationship": "Outer",
+          "Join Type": "Inner",
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parallel Aware": true,
+              "Startup Cost": 0.0,
+              "Total Cost": 100.0,
+              "Plan Rows": 333,
+              "Plan Width": 8,
+              "Actual Startup Time": 0.1,
+              "Actual Total Time": 5,
+              "Actual Rows": 333,
+              "Actual Loops": 3,
+              "Parent Relationship": "Outer",
+              "Relation Name": "o",
+              "Alias": "o"
+            },
+            {
+              "Node Type": "Sort",
+              "Parallel Aware": false,
+              "Startup Cost": 0.0,
+              "Total Cost": 100.0,
+              "Plan Rows": 50,
+              "Plan Width": 8,
+              "Actual Startup Time": 0.1,
+              "Actual Total Time": 0.5,
+              "Actual Rows": 50,
+              "Actual Loops": 999,
+              "Parent Relationship": "Inner",
+              "Sort Key": [
+                "d.v"
+              ],
+              "Workers": [
+                {
+                  "Worker Number": 0,
+                  "Actual Startup Time": 0.1,
+                  "Actual Total Time": 0.5,
+                  "Actual Rows": 50,
+                  "Actual Loops": 500,
+                  "Sort Method": "external merge",
+                  "Sort Space Used": 2000,
+                  "Sort Space Type": "Disk"
+                },
+                {
+                  "Worker Number": 1,
+                  "Actual Startup Time": 0.1,
+                  "Actual Total Time": 0.5,
+                  "Actual Rows": 50,
+                  "Actual Loops": 499,
+                  "Sort Method": "external merge",
+                  "Sort Space Used": 2100,
+                  "Sort Space Type": "Disk"
+                }
+              ],
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parallel Aware": false,
+                  "Startup Cost": 0.0,
+                  "Total Cost": 100.0,
+                  "Plan Rows": 200000,
+                  "Plan Width": 8,
+                  "Actual Startup Time": 0.1,
+                  "Actual Total Time": 0.4,
+                  "Actual Rows": 200000,
+                  "Actual Loops": 999,
+                  "Parent Relationship": "Outer",
+                  "Relation Name": "d",
+                  "Alias": "d"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Planning Time": 0.2,
+    "Triggers": [],
+    "Execution Time": 100.0
+  }
+]

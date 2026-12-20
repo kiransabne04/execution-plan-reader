@@ -47,23 +47,60 @@ function isPostgresCteBody(node: PlanNode): boolean {
   return typeof name === "string" && name.startsWith("CTE ")
 }
 
-/** Number of processes that ran the parallel part under a Gather: the loop
- * count of the Gather's first child (each process runs it once), falling
- * back to launched workers plus the leader. Never below 1. */
+/** Number of processes that ran the parallel part under a Gather. The
+ * Gather's first child is started once per process per Gather execution, so
+ * its loop count divided by the Gather's own loop count (a rescanned Gather
+ * runs again) is the process count; capped at launched workers plus the
+ * leader when that is known. Never below 1. */
 function postgresProcessCount(gather: PlanNode): number {
-  const firstChild = gather.children.find((c) => c.role === "main") ?? gather.children[0]
-  const fromLoops = firstChild?.loops
-  if (finite(fromLoops) && fromLoops >= 1) return fromLoops
   const launched = gather.parallel?.workersLaunched
-  return finite(launched) && launched >= 0 ? launched + 1 : 1
+  const maxProcesses = finite(launched) && launched >= 0 ? launched + 1 : undefined
+  const firstChild = gather.children.find((c) => c.role === "main") ?? gather.children[0]
+  const childLoops = firstChild?.loops
+  const gatherLoops = finite(gather.loops) && gather.loops >= 1 ? gather.loops : 1
+  if (finite(childLoops) && childLoops >= 1) {
+    const perExecution = Math.max(1, Math.round(childLoops / gatherLoops))
+    return maxProcesses !== undefined ? Math.min(perExecution, maxProcesses) : perExecution
+  }
+  return maxProcesses ?? 1
 }
 
-/** Inside a parallel section every participating process runs the node
- * once, so its loop count is the number of processes that ran it. Sort and
- * spill figures are summed over the processes that reported one
- * (`extendedFields.ts`); when fewer reported than ran — e.g. PostgreSQL
- * before 11, which printed only the leader's sort — the sum is a lower
- * bound and is marked partial so every display can say "at least". */
+function workerLoopEntries(node: PlanNode): number[] | undefined {
+  const raw = node.attributes["Workers"]
+  if (typeof raw !== "string") return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return undefined
+    const loops = parsed.map((w) => (typeof w === "object" && w !== null ? (w as Record<string, unknown>)["Actual Loops"] : undefined))
+    return loops.length > 0 && loops.every((l): l is number => typeof l === "number" && Number.isFinite(l)) ? loops : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** How many processes ran this node inside a parallel section — which is
+ * NOT its loop count: the inner side of a nested loop runs once per outer
+ * row in every process (`loops` = 3,000 with 3 processes). When PostgreSQL
+ * gives per-worker loops (VERBOSE, or any worker block with timing), the
+ * leader ran the node if the node's total loops exceed the workers' sum.
+ * Otherwise every process in the section is assumed to have run it, unless
+ * the node ran fewer times than there are processes. */
+export function postgresParticipatingProcesses(node: PlanNode, sectionProcesses: number): number {
+  const totalLoops = finite(node.loops) && node.loops > 0 ? node.loops : 1
+  const workerLoops = workerLoopEntries(node)
+  if (workerLoops) {
+    const workersRan = workerLoops.filter((l) => l > 0).length
+    const leaderRan = totalLoops - workerLoops.reduce((a, b) => a + b, 0) > 0 ? 1 : 0
+    return Math.max(1, workersRan + leaderRan)
+  }
+  return Math.max(1, Math.min(sectionProcesses, totalLoops))
+}
+
+/** Sort and spill figures are summed over the processes that reported one
+ * (`extendedFields.ts`), counting a process that reported an in-memory sort
+ * or 0 kB of disk as reported. When fewer reported than ran the node — e.g.
+ * PostgreSQL before 11, which printed only the leader's sort — the sum is a
+ * lower bound and is marked partial so every display can say "at least". */
 function markPostgresProcessCoverage(node: PlanNode, processes: number): void {
   // A figure with no per-worker entries came from one process (the leader,
   // or the single worker when the leader did not participate).
@@ -90,7 +127,7 @@ function annotatePostgres(node: PlanNode, divisor: number, seen: Set<string>): v
   if (finite(node.actualTimeMs)) node.actualInclusiveTimeMs = (node.actualTimeMs * loops) / divisor
   if (finite(node.actualRows)) node.actualTotalRows = node.actualRows * loops
 
-  if (divisor > 1) markPostgresProcessCoverage(node, loops)
+  if (divisor > 1) markPostgresProcessCoverage(node, postgresParticipatingProcesses(node, divisor))
 
   const childDivisor = PG_GATHER_TYPES.has(node.operatorType) ? postgresProcessCount(node) : divisor
   for (const child of node.children) annotatePostgres(child, childDivisor, seen)

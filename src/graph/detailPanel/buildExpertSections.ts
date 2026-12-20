@@ -127,7 +127,7 @@ function buffersSection(node: PlanNode): StatSection | undefined {
     rows.push({ label: "Shared dirtied / written", value: `${formatNumber(io.bufferDirtied ?? 0)} / ${formatNumber(io.bufferWritten ?? 0)}` })
   }
   if (io.tempReadBlocks !== undefined || io.tempWrittenBlocks !== undefined) {
-    rows.push({ label: "Temp read / written", value: `${formatNumber(io.tempReadBlocks ?? 0)} / ${formatNumber(io.tempWrittenBlocks ?? 0)}` })
+    rows.push({ label: "Temp blocks read / written (cumulative I/O)", value: `${formatNumber(io.tempReadBlocks ?? 0)} / ${formatNumber(io.tempWrittenBlocks ?? 0)}` })
   }
   if (io.ioReadTimeMs !== undefined || io.ioWriteTimeMs !== undefined) {
     rows.push({ label: "I/O read / write time", value: `${formatMs(io.ioReadTimeMs ?? 0)} / ${formatMs(io.ioWriteTimeMs ?? 0)}` })
@@ -264,6 +264,8 @@ export function buildExpertSections(node: PlanNode): StatSection[] {
 function sortCoverageText(sort: NonNullable<PlanNode["sort"]>): string {
   const { processesReported: reported, processesExpected: expected } = sort
   if (reported === undefined || expected === undefined) return ""
-  if (sort.partial) return `, ${reported} of ${expected} processes reported`
-  return reported > 1 ? `, total of ${reported} processes` : ""
+  if (sort.partial) return `, ${reported} of ${expected} processes reported; sum of per-process peaks`
+  if (reported <= 1) return ""
+  const disk = sort.processesWithDisk !== undefined && sort.processesWithDisk < reported ? `, ${sort.processesWithDisk} on disk` : ""
+  return `, sum of ${reported} processes' peaks${disk}`
 }

@@ -211,6 +211,9 @@ export interface SortInfo {
   /** True when fewer processes reported than ran the node: `spaceUsedKb`
    * is then a lower bound, and every display says "at least". */
   partial?: boolean
+  /** Of the processes that reported, how many went to disk (a process that
+   * sorted in memory reported 0 kB of disk). Set only with >1 reporter. */
+  processesWithDisk?: number
 }
 
 /** Episode 36, Story 36.2 — one process's own figure in a parallel plan. */
@@ -300,11 +303,15 @@ export interface SpillInfo {
   /** Engine-specific free text (e.g. SQL Server's spill level, sort vs. hash spill). */
   detail?: string
   /** Episode 36, Story 36.2 — Postgres parallel plans: `bytesLocal` is the
-   * sum over the processes that reported (leader + workers). These say how
+   * sum over the processes that reported (leader + workers) of each one's
+   * peak temporary-file SPACE. It is not temporary-file I/O
+   * (`io.tempWrittenBlocks`), which is cumulative and can be larger. These say how
    * many did, out of how many ran the node; `partial` marks a lower bound. */
   processesReported?: number
   processesExpected?: number
   partial?: boolean
+  /** Of the processes that reported, how many spilled (others reported 0). */
+  processesWithDisk?: number
 }
 
 /** `partitionsScanned`/`partitionsTotal` are Snowflake-specific — no

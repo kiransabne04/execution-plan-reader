@@ -1,0 +1,73 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Gather Merge",
+      "Parallel Aware": false,
+      "Startup Cost": 0.0,
+      "Total Cost": 100.0,
+      "Plan Rows": 30000,
+      "Plan Width": 8,
+      "Actual Startup Time": 0.1,
+      "Actual Total Time": 90,
+      "Actual Rows": 30000,
+      "Actual Loops": 1,
+      "Workers Planned": 2,
+      "Workers Launched": 2,
+      "Plans": [
+        {
+          "Node Type": "Sort",
+          "Parallel Aware": false,
+          "Startup Cost": 0.0,
+          "Total Cost": 100.0,
+          "Plan Rows": 12500,
+          "Plan Width": 8,
+          "Actual Startup Time": 0.1,
+          "Actual Total Time": 80,
+          "Actual Rows": 10000,
+          "Actual Loops": 3,
+          "Parent Relationship": "Outer",
+          "Sort Key": [
+            "t.v"
+          ],
+          "Sort Method": "quicksort",
+          "Sort Space Used": 900,
+          "Sort Space Type": "Memory",
+          "Workers": [
+            {
+              "Worker Number": 0,
+              "Sort Method": "external merge",
+              "Sort Space Used": 3000,
+              "Sort Space Type": "Disk"
+            },
+            {
+              "Worker Number": 1,
+              "Sort Method": "quicksort",
+              "Sort Space Used": 950,
+              "Sort Space Type": "Memory"
+            }
+          ],
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parallel Aware": true,
+              "Startup Cost": 0.0,
+              "Total Cost": 100.0,
+              "Plan Rows": 12500,
+              "Plan Width": 8,
+              "Actual Startup Time": 0.1,
+              "Actual Total Time": 20,
+              "Actual Rows": 10000,
+              "Actual Loops": 3,
+              "Parent Relationship": "Outer",
+              "Relation Name": "t",
+              "Alias": "t"
+            }
+          ]
+        }
+      ]
+    },
+    "Planning Time": 0.2,
+    "Triggers": [],
+    "Execution Time": 100.0
+  }
+]

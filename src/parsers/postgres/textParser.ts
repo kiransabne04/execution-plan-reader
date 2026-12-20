@@ -274,10 +274,13 @@ function applyWorkerDetail(owner: PlanNode, workerNumber: number, text: string):
 function applyDetailLine(owner: PlanNode, text: string): number | undefined {
   const workerMatch = text.match(WORKER_LINE_RE)
   if (workerMatch) {
-    const [, workerNumber, , totalTime, rows] = workerMatch
+    const [, workerNumber, , totalTime, rows, loops] = workerMatch
     upsertWorker(owner, Number(workerNumber), {
       "Actual Total Time": parseLocaleNumber(totalTime),
       "Actual Rows": parseLocaleNumber(rows),
+      // Kept so a worker's repeated executions (inner side of a nested
+      // loop) are not mistaken for extra participating processes.
+      "Actual Loops": Number(loops),
     })
     return Number(workerNumber)
   }

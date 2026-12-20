@@ -2809,16 +2809,16 @@ the tool never points me at the wrong operator.
 **Acceptance criteria**
 - One module (`src/parsers/executionTotals.ts`) derives per-node `actualInclusiveTimeMs`, `actualSelfTimeMs` and `actualTotalRows`: Postgres `time × loops`, divided by process count inside a Gather; SQL Server slowest thread (not thread sum), batch-mode time treated as self time.
 - Self-time badge, contribution %, node rank, heatmap, edge widths and rule runtime shares all read these; no node shows more than 100% of the plan.
-- `bad-row-estimate` compares like with like: SQL Server estimate × estimated executions (SSMS "for all executions"); Postgres per loop, saying so when it looped; no finding for a Postgres node under a Limit that returned fewer rows than estimated.
+- `bad-row-estimate` compares like with like: SQL Server estimate × estimated executions (SSMS "for all executions"); Postgres per loop, saying so when it looped; no "fewer rows" finding for a Postgres node whose output a Limit cut short — only when every operator between it and the Limit pulls rows on demand. Fully consumed inputs (hash-join build side, a Sort's or hashed aggregate's input, a non-semi nested loop's inner side) keep genuine estimate findings.
 - `exploding-join`, `seq-scan-on-large-table`, `filter-rows-discarded` use totals on the right basis; `temp-io` and `buffer-cache-inefficiency` use each Postgres node's own I/O, not the cumulative figure.
 - SQL Server parser reads `ActualExecutionMode` from `RunTimeCountersPerThread` and recognises a key lookup written as Clustered Index Seek + `IndexScan Lookup="1"`.
-- PostgreSQL parallel sort space and hash-aggregate `Disk Usage` are summed over the leader and every worker (JSON `Workers[]`, TEXT inline and VERBOSE worker lines); a figure some processes didn't report is labelled partial ("at least", "N of M processes reported"); a parallel hash table's peak memory is labelled "largest process".
+- PostgreSQL parallel sort space and hash-aggregate `Disk Usage` are summed over the leader and every worker (JSON `Workers[]`, TEXT inline and VERBOSE worker lines); a figure some processes didn't report is labelled partial ("at least", "N of M processes reported"), where M is the processes that **participated** (per-worker loops when given), never the node's loop count; a process that sorted in memory or reported 0 kB of disk counts as reported ("in W of R processes"); the summed peak space is labelled as such and kept distinct from cumulative temp-file I/O; a parallel hash table's peak memory is labelled "largest process".
 - PostgreSQL 18 fractional `rows=` values parse in TEXT plans.
 - Approximations and limitations are documented with measured sizes in `docs/10-node-stats-field-catalog.md` §8a.
 
 **Testing approach**
 - `executionTotals.test.ts`: invariants on every captured plan (no >100% share, self ≤ inclusive, Σ self ≈ root), plus engine-specific checks derived from each fixture's own raw fields, never hard-coded milliseconds.
-- Rule tests for each corrected basis (SQL Server all-executions estimate, Postgres 1:N nested loop, Limit).
+- Rule tests for each corrected basis (SQL Server all-executions estimate, Postgres 1:N nested loop, Limit: demand-limited output suppressed, hash-build/sort input/nested-loop inner kept), plus mixed memory/disk sorts, zero-spill workers and repeated execution inside a parallel section.
 
 **Edge cases to handle**
 | Case | Why it matters | Handling |
@@ -2828,9 +2828,9 @@ the tool never points me at the wrong operator.
 | SQL Server DOP 10 | Thread sum made an aggregate read 881% of the query | Slowest thread |
 | SQL Server batch mode | Time is the operator's own, not inclusive | Self = reported; inclusive = self + children |
 | Operator with no runtime counters (Compute Scalar root) | Root time was undefined, so no percentages at all | Inclusive from children; self stays undefined |
-| Top-N Sort under Limit | "9,682x estimate error" that is the Limit working | Suppressed for "fewer" direction under a Postgres Limit; badge follows the rule |
+| Top-N Sort under Limit | "9,682x estimate error" that is the Limit working | Suppressed for "fewer" direction only on the Limit's demand-limited path; the sort's fully read input keeps a genuine finding; badge follows the rule |
 | Postgres BUFFERS/temp cumulative | Same 202 MB on six ancestors | Node minus children, CTE bodies excluded |
-| Postgres parallel sort spill | Node-level `Sort Space Used` is the leader's only: 3.1 MB shown of 9.1 MB | Leader + workers summed; partial coverage labelled |
+| Postgres parallel sort spill | Node-level `Sort Space Used` is the leader's only: 3.1 MB shown of 9.1 MB | Leader + workers summed; partial coverage labelled against participating processes, not loops |
 | Postgres VERBOSE TEXT worker blocks | A worker's indented `Sort Method` line overwrote the leader's figure | Lines under a `Worker N:` line are routed to that worker |
 | Postgres 18 TEXT `rows=6.67` | Integer-only pattern dropped every actual figure | Decimal rows accepted |
 | Postgres TEXT `Partial HashAggregate` | Mapped to "unknown" operator | Mapped on the base label |

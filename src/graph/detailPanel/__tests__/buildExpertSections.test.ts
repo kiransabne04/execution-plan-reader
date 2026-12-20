@@ -81,7 +81,7 @@ describe("buildExpertSections — Buffers", () => {
     })
     expect(rowValue(node, "Buffers", "Shared hit / read")).toBe("18,204 / 9,912")
     expect(rowValue(node, "Buffers", "Shared dirtied / written")).toBe("3 / 1")
-    expect(rowValue(node, "Buffers", "Temp read / written")).toBe("0 / 0")
+    expect(rowValue(node, "Buffers", "Temp blocks read / written (cumulative I/O)")).toBe("0 / 0")
     expect(rowValue(node, "Buffers", "I/O read / write time")).toBe("311.4 ms / 0 ms")
   })
 

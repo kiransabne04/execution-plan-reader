@@ -1,0 +1,13 @@
+                                                   QUERY PLAN
+----------------------------------------------------------------------------------------------------------------
+ Gather  (cost=0.00..100.00 rows=3000 width=8) (actual time=0.100..95.000 rows=3000 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   ->  Partial HashAggregate  (cost=0.00..100.00 rows=1000 width=8) (actual time=0.100..85.000 rows=1000 loops=3)
+         Group Key: t.k
+         Planned Partitions: 4  Batches: 5  Memory Usage: 1100kB  Disk Usage: 4096kB
+         Worker 0:  Batches: 1  Memory Usage: 800kB
+         Worker 1:  Batches: 3  Memory Usage: 1050kB  Disk Usage: 2048kB
+         ->  Parallel Seq Scan on t  (cost=0.00..100.00 rows=100000 width=8) (actual time=0.100..25.000 rows=100000 loops=3)
+ Planning Time: 0.200 ms
+ Execution Time: 100.000 ms

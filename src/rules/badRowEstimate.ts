@@ -151,14 +151,66 @@ export function severityForEstimateError(
 
 const parentMaps = new WeakMap<PlanNode[], Map<string, PlanNode>>()
 
-/** Story 36.2: whether a Postgres Limit sits above this node. Postgres's
- * row estimate for a node under a Limit is what it would produce if run to
- * completion; the Limit stops pulling rows early, so "far fewer rows than
- * estimated" there is the Limit working, not an estimate error. (A real
- * captured top-N query reported a Sort as "9,682x off" for exactly this.)
- * SQL Server needs no equivalent: its EstimateRows already applies the row
- * goal. */
-function isBelowPostgresLimit(node: PlanNode, context: PlanContext): boolean {
+/** Operators that pull rows from a child only as their own output is
+ * demanded, so a Limit above them stops the child early too. Anything not
+ * listed (Sort, Hash, a hashed or plain aggregate, unknown operators) reads
+ * its input to completion before or regardless of what is asked of it. */
+const STREAMING_PARENT_TYPES = new Set([
+  "gather",
+  "gather_merge",
+  "append",
+  "merge_append",
+  "result",
+  "subquery_scan",
+  "project_set",
+  "materialize",
+  "memoize",
+  "unique",
+  "group",
+  "group_aggregate",
+  "window_agg",
+  "lock_rows",
+  "merge_join",
+])
+
+/** Whether `parent` stops reading `child` early when its own output is cut
+ * short. Joins are per side: a hash join streams its outer (probe) input
+ * but builds its whole inner (Hash) input first; a nested loop streams its
+ * outer input but runs its inner input to completion for each outer row,
+ * unless it is a semi/anti join or the inner side is unique (it stops at
+ * the first match). */
+function pullsChildOnDemand(parent: PlanNode, child: PlanNode): boolean {
+  if (child.role !== "main") return false
+  const mainChildren = parent.children.filter((c) => c.role === "main")
+  const isOuter = mainChildren[0]?.id === child.id
+  switch (parent.operatorType) {
+    case "hash_join":
+      return isOuter
+    case "nested_loop_join": {
+      if (isOuter) return true
+      const joinType = parent.attributes["Join Type"]
+      return joinType === "Semi" || joinType === "Anti" || String(parent.attributes["Inner Unique"]) === "true"
+    }
+    case "aggregate":
+      // JSON reports every aggregate as "Aggregate" plus a Strategy; only a
+      // sorted (group) aggregate streams.
+      return parent.attributes["Strategy"] === "Sorted"
+    default:
+      return STREAMING_PARENT_TYPES.has(parent.operatorType)
+  }
+}
+
+/** Story 36.2: whether this node's output was cut short by a Postgres
+ * Limit. Postgres's row estimate for a node is what it would produce if
+ * run to completion; a Limit stops pulling rows early, so "far fewer rows
+ * than estimated" there is the Limit working, not an estimate error (a real
+ * captured top-N query reported a Sort as "9,682x off" for exactly this).
+ * That holds only when every operator between the node and the Limit pulls
+ * rows on demand: a hash-join build input, a sort's input or a hashed
+ * aggregate's input is read in full whatever the Limit asks for, so a low
+ * count there is a genuine estimate error and stays reported. SQL Server
+ * needs no equivalent: its EstimateRows already applies the row goal. */
+export function isDemandLimitedByPostgresLimit(node: PlanNode, context: PlanContext): boolean {
   if (node.engine !== "postgres") return false
   let parents = parentMaps.get(context.allNodes)
   if (!parents) {
@@ -166,8 +218,10 @@ function isBelowPostgresLimit(node: PlanNode, context: PlanContext): boolean {
     for (const n of context.allNodes) for (const c of n.children) parents.set(c.id, n)
     parentMaps.set(context.allNodes, parents)
   }
-  for (let p = parents.get(node.id); p; p = parents.get(p.id)) {
-    if (p.operatorType === "limit") return true
+  let child = node
+  for (let parent = parents.get(node.id); parent; child = parent, parent = parents.get(parent.id)) {
+    if (parent.operatorType === "limit") return child.role === "main"
+    if (!pullsChildOnDemand(parent, child)) return false
   }
   return false
 }
@@ -184,7 +238,7 @@ export const badRowEstimate: Rule = (node, context) => {
 
   const result = computeMismatchFactor(estimatedRows, actualRows)
   if (!result || !result.isBad) return []
-  if (result.direction === "fewer" && isBelowPostgresLimit(node, context)) return []
+  if (result.direction === "fewer" && isDemandLimitedByPostgresLimit(node, context)) return []
 
   const { direction, factor } = result
   const factorText = factor !== undefined ? `${formatNumber(factor)}x` : "far"

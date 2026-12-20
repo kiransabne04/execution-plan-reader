@@ -278,8 +278,11 @@ function deriveSort(attrs: Attributes): SortInfo | undefined {
   const method = toText(attrs["Sort Method"]) ?? workerMethod
   const processes = sortProcesses(attrs)
   if (method === undefined && processes.length === 0) return undefined
-  const anyDisk = processes.some((p) => p.type === "disk")
-  const counted = anyDisk ? processes.filter((p) => p.type === "disk") : processes
+  const diskProcesses = processes.filter((p) => p.type === "disk")
+  const anyDisk = diskProcesses.length > 0
+  // The total is disk space when any process spilled (an in-memory sort
+  // contributes 0 kB of disk), otherwise memory.
+  const counted = anyDisk ? diskProcesses : processes
   // A process that went to disk names an external method; prefer it over
   // the leader's in-memory method when they differ.
   const diskMethod = anyDisk
@@ -292,22 +295,36 @@ function deriveSort(attrs: Attributes): SortInfo | undefined {
     spaceUsedKb: counted.length > 0 ? counted.reduce((sum, p) => sum + p.kb, 0) : undefined,
     spaceType: anyDisk ? "disk" : processes.find((p) => p.type !== undefined)?.type,
     perProcess: processes.length > 1 ? processes : undefined,
-    processesReported: counted.length > 1 ? counted.length : undefined,
+    // Every process that printed a sort figure has REPORTED, including one
+    // that sorted in memory: it reported 0 kB of disk, it is not missing.
+    processesReported: processes.length > 1 ? processes.length : undefined,
+    processesWithDisk: anyDisk && processes.length > 1 ? diskProcesses.length : undefined,
   }
 }
 
-/** Hash aggregate (PostgreSQL 13+) `Disk Usage`, leader plus workers. */
+/** Hash aggregate (PostgreSQL 13+) `Disk Usage`, leader plus workers. A
+ * process that reports batches but no `Disk Usage` (TEXT format omits it
+ * when there is one batch) reported 0 kB of disk; it is not missing. */
 function hashAggDiskProcesses(attrs: Attributes): ProcessFigure[] {
   const out: ProcessFigure[] = []
-  const leaderKb = toNumber(attrs["Disk Usage"])
+  const figure = (disk: unknown, batches: unknown): number | undefined => {
+    const kb = toNumber(disk as string | number | undefined)
+    if (kb !== undefined) return kb
+    return toNumber(batches as string | number | undefined) !== undefined ? 0 : undefined
+  }
+  const leaderKb = figure(attrs["Disk Usage"], attrs["HashAgg Batches"])
   if (leaderKb !== undefined) out.push({ label: "Leader", kb: leaderKb, type: "disk" })
   workerEntries(attrs).forEach((w, i) => {
-    const kb = toNumber(w["Disk Usage"] as string | number | undefined)
+    const kb = figure(w["Disk Usage"], w["HashAgg Batches"])
     if (kb !== undefined) out.push({ label: workerLabel(w, i), kb, type: "disk" })
   })
   return out
 }
 
+/** Disk SPACE: the sum of each process's own peak temporary-file space.
+ * This is not temporary-file I/O (`io.tempWrittenBlocks`), which counts
+ * every block written, including rewrites across merge passes or batches,
+ * and can be larger. */
 function deriveSpill(attrs: Attributes): PlanNode["spill"] {
   const sort = deriveSort(attrs)
   if (sort?.spaceType === "disk") {
@@ -316,12 +333,20 @@ function deriveSpill(attrs: Attributes): PlanNode["spill"] {
       bytesLocal: sort.spaceUsedKb !== undefined ? sort.spaceUsedKb * 1024 : undefined,
       detail: "external sort",
       processesReported: sort.processesReported,
+      processesWithDisk: sort.processesWithDisk,
     }
   }
-  const hashAgg = hashAggDiskProcesses(attrs).filter((p) => p.kb > 0)
-  if (hashAgg.length > 0) {
-    const kb = hashAgg.reduce((sum, p) => sum + p.kb, 0)
-    return { occurred: true, bytesLocal: kb * 1024, detail: "hash spill", processesReported: hashAgg.length > 1 ? hashAgg.length : undefined }
+  const hashAgg = hashAggDiskProcesses(attrs)
+  const spilled = hashAgg.filter((p) => p.kb > 0)
+  if (spilled.length > 0) {
+    const kb = spilled.reduce((sum, p) => sum + p.kb, 0)
+    return {
+      occurred: true,
+      bytesLocal: kb * 1024,
+      detail: "hash spill",
+      processesReported: hashAgg.length > 1 ? hashAgg.length : undefined,
+      processesWithDisk: hashAgg.length > 1 ? spilled.length : undefined,
+    }
   }
   return undefined
 }
