@@ -16,11 +16,28 @@ describe("WarningsSection funnel callout (Story 9.1)", () => {
     sessionStorage.clear()
   })
 
-  it("shows the PostgreSQL investigation callout alongside a real Postgres warning", () => {
-    render(<WarningsSection warnings={[warning]} expertMode={false} engine="postgres" />)
+  it("shows the PostgreSQL investigation callout alongside a plan-local Postgres warning", () => {
+    const planLocal: Warning = { ...warning, ruleId: "non-sargable-predicate" }
+    render(<WarningsSection warnings={[planLocal]} expertMode={false} engine="postgres" />)
     const callout = screen.getByTestId("funnel-callout")
     expect(callout).toHaveTextContent(/production workload investigation/i)
     expect(callout.querySelector("a")).toHaveAttribute("href", expect.stringContaining("/postgresql-performance-investigation?"))
+  })
+
+  // Episode 36, Story 36.6
+  it("offers the free snapshot review, topic-tagged, on a Postgres finding the review covers", () => {
+    render(<WarningsSection warnings={[warning]} expertMode={false} engine="postgres" />)
+    const callout = screen.getByTestId("funnel-callout")
+    expect(callout).toHaveTextContent("Get a free PostgreSQL snapshot review")
+    expect(callout).toHaveTextContent(/cache hit rates and missing indexes/)
+    const href = callout.querySelector("a")!.getAttribute("href")!
+    expect(href).toContain("utm_campaign=postgres_snapshot_review")
+    expect(href).toContain("utm_content=io")
+  })
+
+  it("never offers the PostgreSQL snapshot review on another engine's finding", () => {
+    render(<WarningsSection warnings={[warning]} expertMode={false} engine="sqlserver" />)
+    expect(screen.getByTestId("funnel-callout")).not.toHaveTextContent("snapshot review")
   })
 
   it("shows the Snowflake capability callout alongside a real Snowflake warning", () => {
