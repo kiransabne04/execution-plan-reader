@@ -735,6 +735,30 @@
   color: var(--pr-accent);
 }
 
+/* Episode 36, Story 36.3 — brand byline beside the PlanReader wordmark. */
+.plan-shell__brand-byline {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--pr-text-muted);
+  text-decoration: none;
+}
+
+.plan-shell__brand-byline:hover,
+.plan-shell__brand-byline:focus-visible {
+  color: var(--pr-text);
+  text-decoration: underline;
+}
+
+/* Once a plan is loaded the app bar fills with controls; below the
+   1180px breakpoint the byline gives way rather than overflowing the bar.
+   It stays on the empty state at every width, and the footer credit and
+   "Professional help" link still name WalStack. */
+@container (max-width: 1179px) {
+  .plan-shell__app-bar:has(.plan-shell__engine-badge) .plan-shell__brand-byline {
+    display: none;
+  }
+}
+
 .plan-shell__engine-badge {
   flex: none;
   display: inline-flex;

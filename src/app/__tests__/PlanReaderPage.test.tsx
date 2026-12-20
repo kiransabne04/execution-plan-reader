@@ -75,7 +75,16 @@ describe("PlanReaderPage", () => {
   it("shows a footer connecting the tool to Kiran's existing content, for first-time-visitor credibility", () => {
     render(<PlanReaderPage />)
     expect(screen.getByText(/scalingbackend/i)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Built by Kiran Sabne at WalStack" })).toHaveAttribute("href", expect.stringContaining("https://walstack.io/about?utm_source=planreader"))
+    expect(screen.getByRole("link", { name: "Built by Kiran Sabne at WalStack Labs" })).toHaveAttribute("href", expect.stringContaining("https://walstack.io/about?utm_source=planreader"))
+  })
+
+  // Episode 36, Story 36.3 — brand byline in the app bar on every state.
+  it("shows the WalStack Labs byline in the app bar before any plan is loaded", () => {
+    render(<PlanReaderPage />)
+    const byline = screen.getByTestId("walstack-labs-byline")
+    expect(byline).toHaveTextContent("by WalStack Labs")
+    expect(byline).toHaveAttribute("href", expect.stringContaining("utm_campaign=brand_byline"))
+    expect(byline).toHaveAttribute("rel", "noopener noreferrer")
   })
 
   // Episode SEO-02, Story 02.2: same empty-state-only gate as the credit

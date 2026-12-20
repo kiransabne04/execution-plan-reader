@@ -40,7 +40,7 @@ import { pickMetricValue, type MetricKey } from "../graph/encoding"
 import { loadExpertMode, saveExpertMode } from "./expertModePersistence"
 import { EMPTY_STATE_SUBHEADING } from "./emptyStateCopy"
 import { setShareLinkNoIndex } from "./robotsMeta"
-import { WALSTACK_CREATOR_URL, WALSTACK_HEADER_HELP_URL } from "../graph/detailPanel/funnelCallouts"
+import { WALSTACK_CREATOR_URL, WALSTACK_HEADER_HELP_URL, WALSTACK_LABS_BYLINE, WALSTACK_LABS_NAME, WALSTACK_LABS_URL } from "../graph/detailPanel/funnelCallouts"
 import { HomepageSections } from "./HomepageSections"
 import {
   saveSession,
@@ -684,7 +684,19 @@ export function PlanReaderPage() {
                 mockup renders it as a filled tree-structure glyph. */}
             <span className="plan-shell__brand">
               <TreeStructure className="plan-shell__brand-icon" weight="fill" aria-hidden="true" />
-              PlanReader
+              <span>PlanReader</span>
+              {/* Episode 36, Story 36.3 — visible on every state (empty,
+                  analyzed, compare), unlike the footer credit. */}
+              <a
+                className="plan-shell__brand-byline"
+                data-testid="walstack-labs-byline"
+                href={WALSTACK_LABS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={WALSTACK_LABS_BYLINE}
+              >
+                by {WALSTACK_LABS_NAME}
+              </a>
             </span>
             {/* Episode 19: every control below only means something once a
                 plan is loaded (an engine to badge, a query to walk through,
@@ -1192,7 +1204,7 @@ export function PlanReaderPage() {
                       <span className="plan-shell__canvas-divider" aria-hidden="true" />
                       <p className="plan-shell__canvas-credit">
                         Creator of the @scalingbackend execution-plan video series and blog post.
-                        {" "}<a href={WALSTACK_CREATOR_URL} target="_blank" rel="noopener noreferrer">Built by Kiran Sabne at WalStack</a>
+                        {" "}<a href={WALSTACK_CREATOR_URL} target="_blank" rel="noopener noreferrer">Built by Kiran Sabne at {WALSTACK_LABS_NAME}</a>
                       </p>
                     </div>
                 </main>
@@ -1277,7 +1289,7 @@ export function PlanReaderPage() {
           ONLY for the empty landing state, where no canvas footer exists
           to carry it and a first-time visitor would otherwise never see
           it at all. */}
-      {!analyzed && <p className="plan-reader-page__credit">Creator of the @scalingbackend execution-plan video series and blog post. <a href={WALSTACK_CREATOR_URL} target="_blank" rel="noopener noreferrer">Built by Kiran Sabne at WalStack</a></p>}
+      {!analyzed && <p className="plan-reader-page__credit">Creator of the @scalingbackend execution-plan video series and blog post. <a href={WALSTACK_CREATOR_URL} target="_blank" rel="noopener noreferrer">Built by Kiran Sabne at {WALSTACK_LABS_NAME}</a></p>}
       </main>
       {/* Episode SEO-02, Story 02.2: empty-state only, same gate as the
           credit paragraph just above (and for the same underlying reason
