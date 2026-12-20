@@ -2768,8 +2768,8 @@ Context episode.
 
 Decisions taken with the user before building: referral measurement is UTM
 tags on outbound links only (no analytics script, no beacon — the
-`networkGuard` rule stands); the snapshot-review hand-off reuses the
-existing `/postgresql-performance-investigation` page; PostgreSQL and SQL
+`networkGuard` rule stands); the snapshot-review hand-off points to
+WalStack's live `/snapshot` page (verified by the user 2026-12-20); PostgreSQL and SQL
 Server samples are captured from Docker containers, Snowflake stays a
 documented, labelled gap until the capture script is run on a real account.
 
@@ -2812,6 +2812,9 @@ the tool never points me at the wrong operator.
 - `bad-row-estimate` compares like with like: SQL Server estimate × estimated executions (SSMS "for all executions"); Postgres per loop, saying so when it looped; no finding for a Postgres node under a Limit that returned fewer rows than estimated.
 - `exploding-join`, `seq-scan-on-large-table`, `filter-rows-discarded` use totals on the right basis; `temp-io` and `buffer-cache-inefficiency` use each Postgres node's own I/O, not the cumulative figure.
 - SQL Server parser reads `ActualExecutionMode` from `RunTimeCountersPerThread` and recognises a key lookup written as Clustered Index Seek + `IndexScan Lookup="1"`.
+- PostgreSQL parallel sort space and hash-aggregate `Disk Usage` are summed over the leader and every worker (JSON `Workers[]`, TEXT inline and VERBOSE worker lines); a figure some processes didn't report is labelled partial ("at least", "N of M processes reported"); a parallel hash table's peak memory is labelled "largest process".
+- PostgreSQL 18 fractional `rows=` values parse in TEXT plans.
+- Approximations and limitations are documented with measured sizes in `docs/10-node-stats-field-catalog.md` §8a.
 
 **Testing approach**
 - `executionTotals.test.ts`: invariants on every captured plan (no >100% share, self ≤ inclusive, Σ self ≈ root), plus engine-specific checks derived from each fixture's own raw fields, never hard-coded milliseconds.
@@ -2827,6 +2830,10 @@ the tool never points me at the wrong operator.
 | Operator with no runtime counters (Compute Scalar root) | Root time was undefined, so no percentages at all | Inclusive from children; self stays undefined |
 | Top-N Sort under Limit | "9,682x estimate error" that is the Limit working | Suppressed for "fewer" direction under a Postgres Limit; badge follows the rule |
 | Postgres BUFFERS/temp cumulative | Same 202 MB on six ancestors | Node minus children, CTE bodies excluded |
+| Postgres parallel sort spill | Node-level `Sort Space Used` is the leader's only: 3.1 MB shown of 9.1 MB | Leader + workers summed; partial coverage labelled |
+| Postgres VERBOSE TEXT worker blocks | A worker's indented `Sort Method` line overwrote the leader's figure | Lines under a `Worker N:` line are routed to that worker |
+| Postgres 18 TEXT `rows=6.67` | Integer-only pattern dropped every actual figure | Decimal rows accepted |
+| Postgres TEXT `Partial HashAggregate` | Mapped to "unknown" operator | Mapped on the base label |
 
 ### Story 36.3 — Visible "Built by WalStack Labs" identity
 
@@ -2856,7 +2863,7 @@ SQL, schema or values into a chat by accident.
 **Acceptance criteria**
 - First click on the share button opens an inline confirmation (never a browser dialog) naming what the link exposes: query text, table/column/index names, literal values; that chat apps and history keep links.
 - Nothing is copied until "Copy link anyway"; "Cancel" closes it.
-- Confirmed once per page session (in memory only, never stored); a too-large plan says so without asking first.
+- A confirmation covers exactly the plan text it was given for: a different plan (new paste, edit, sample, or returning to an earlier plan after confirming another) asks again; an open confirmation is cleared when the plan changes. Held in component state only, never stored; a too-large plan says so without asking first.
 
 **Testing approach**
 - `PlanReaderPage.test.tsx`: confirm/cancel, no clipboard write before confirmation, ask-once behaviour, too-large path; e2e share flows updated to confirm.
@@ -2864,7 +2871,8 @@ SQL, schema or values into a chat by accident.
 **Edge cases to handle**
 | Case | Why it matters | Handling |
 |---|---|---|
-| A stored "don't ask again" | Would silently apply to a later, more sensitive plan | Session memory only |
+| A stored "don't ask again" | Would silently apply to a later, more sensitive plan | Component state only, never web storage |
+| Confirm plan A, then load plan B | Consent to share A is not consent to share B | Consent is keyed to the exact plan text; B asks again |
 | Plan too large to share | Warning about a link that can't be made is noise | Size checked first |
 
 ### Story 36.5 — Landing-page messaging and social preview
@@ -2898,7 +2906,7 @@ whole workload, so that I know where to go when the plan alone isn't enough.
 **Acceptance criteria**
 - Findings in families `bad-row-estimate`, `disk-spill`, `sort-disk`, `hash-batching`, `temp-io`, `buffer-cache-inefficiency`, `seq-scan-on-large-table`, `index-only-heap-fetches`, `high-loop-count`, `nested-loop-explosion`, `materialize-repeated` map to four topics (estimates, memory, I/O, repeated work).
 - On a PostgreSQL node or plan with such a finding, the hand-off becomes "Get a free PostgreSQL snapshot review" with topic-specific text; other findings and other engines keep the existing hand-off.
-- Each topic has one fixed URL; no plan-derived text ever enters a URL; same dismissal key as the existing PostgreSQL hand-off.
+- Each topic has one fixed URL on `https://walstack.io/snapshot` (`utm_campaign=postgres_snapshot_review`, `utm_content=<topic>`); no plan-derived text ever enters a URL; same dismissal key as the existing PostgreSQL hand-off.
 
 **Testing approach**
 - `funnelCallouts.test.ts` (topic priority, rule families, fixed URLs), `WarningsSection.test.tsx`, `FindingsHandoff.test.tsx` (including the share-fragment check).
