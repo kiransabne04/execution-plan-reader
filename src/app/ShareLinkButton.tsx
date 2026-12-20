@@ -8,7 +8,7 @@ export interface ShareLinkButtonProps {
   rawText: string
 }
 
-type Status = "idle" | "copied" | "copy_failed" | "too_large"
+type Status = "idle" | "confirming" | "copied" | "copy_failed" | "too_large"
 
 /**
  * Story 11.2 — the client-side-only shareable link. Encodes `rawText` into
@@ -21,8 +21,33 @@ type Status = "idle" | "copied" | "copy_failed" | "too_large"
 export function ShareLinkButton({ rawText }: ShareLinkButtonProps) {
   const [status, setStatus] = useState<Status>("idle")
   const [builtUrl, setBuiltUrl] = useState<string | null>(null)
+  // Episode 36, Story 36.4 — the link carries the whole plan, so the first
+  // click explains that and asks; once confirmed, later clicks in the same
+  // page session copy straight away. Kept in memory only: a stored
+  // "don't ask again" would silently apply to someone else's plan later.
+  const [acknowledged, setAcknowledged] = useState(false)
 
-  const handleClick = async () => {
+  const handleClick = () => {
+    // A plan too large to share needs no privacy warning — say so first.
+    if (!encodeShareLink(rawText).ok) {
+      setStatus("too_large")
+      setBuiltUrl(null)
+      return
+    }
+    if (!acknowledged) {
+      setStatus("confirming")
+      setBuiltUrl(null)
+      return
+    }
+    void copyLink()
+  }
+
+  const handleConfirm = () => {
+    setAcknowledged(true)
+    void copyLink()
+  }
+
+  const copyLink = async () => {
     const result = encodeShareLink(rawText)
     if (!result.ok) {
       setStatus("too_large")
@@ -46,6 +71,32 @@ export function ShareLinkButton({ rawText }: ShareLinkButtonProps) {
       <button type="button" className="share-link__button" onClick={handleClick} aria-label="Copy shareable link">
         <Link className="share-link__button-icon" weight="regular" aria-hidden="true" />
       </button>
+
+      {status === "confirming" && (
+        <div className="share-link__confirm" role="alertdialog" aria-labelledby="share-link-confirm-title" data-testid="share-link-confirm">
+          <p className="share-link__confirm-title" id="share-link-confirm-title">
+            This link contains your whole plan
+          </p>
+          <p className="share-link__confirm-body">
+            The plan text is compressed into the link itself, so anyone who gets it can read everything in it: query
+            text, table, column and index names, and any literal values in filters. Chat apps, email and browser
+            history keep links. Only share plans you would be comfortable pasting into that conversation directly.
+          </p>
+          <div className="share-link__confirm-actions">
+            <button type="button" className="share-link__confirm-button" data-testid="share-link-confirm-copy" onClick={handleConfirm}>
+              Copy link anyway
+            </button>
+            <button
+              type="button"
+              className="share-link__confirm-button share-link__confirm-button--secondary"
+              data-testid="share-link-confirm-cancel"
+              onClick={() => setStatus("idle")}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {status === "copied" && (
         <p className="share-link__message" role="status" data-testid="share-link-copied">

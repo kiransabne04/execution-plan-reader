@@ -104,6 +104,7 @@ test("Story 11.2: a real copied share link decodes/renders locally with the frag
   await expect(page.getByTestId("plan-result")).toBeVisible()
 
   await page.getByRole("button", { name: /copy shareable link/i }).click()
+  await page.getByTestId("share-link-confirm-copy").click()
   const copiedUrl = await page.evaluate(() => navigator.clipboard.readText())
   expect(copiedUrl).toContain("#plan=")
   const compressedValue = copiedUrl.split("#plan=")[1]

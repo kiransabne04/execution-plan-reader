@@ -1512,6 +1512,66 @@
   color: var(--pr-error-text);
 }
 
+/* Episode 36, Story 36.4 — confirmation before a plan goes into a link.
+   A popover under the icon button so it never reflows the app bar. */
+.share-link {
+  position: relative;
+}
+
+.share-link__confirm {
+  /* Fixed, not absolute: the app bar scrolls horizontally (overflow-x),
+     which clipped an absolutely positioned popover to nothing. Inside
+     .plan-shell's container (layout containment) this is placed relative
+     to the shell, just under the app bar. */
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  z-index: 60;
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  background: var(--pr-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  text-align: left;
+}
+
+.share-link__confirm-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pr-text);
+}
+
+.share-link__confirm-body {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--pr-text-muted);
+}
+
+.share-link__confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.share-link__confirm-button {
+  padding: 5px 10px;
+  border: 1px solid var(--pr-accent);
+  border-radius: 6px;
+  background: var(--pr-accent);
+  color: var(--pr-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.share-link__confirm-button--secondary {
+  background: transparent;
+  color: var(--pr-text);
+  border-color: var(--pr-border);
+}
+
 .share-link__url-input {
   display: block;
   width: 100%;
