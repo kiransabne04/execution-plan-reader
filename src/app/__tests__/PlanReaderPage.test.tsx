@@ -622,7 +622,23 @@ describe("PlanReaderPage — shareable link (Story 11.2)", () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  it("asks once per page session: after confirming, the next click copies directly", async () => {
+  it("a confirmation covers only the plan it was given for: a different plan asks again", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    render(<PlanReaderPage />)
+    pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    fireEvent.click(screen.getByTestId("share-link-confirm-copy"))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+
+    pasteAndAnalyze(loadFixture("postgres", "rule-seq-scan-large-table.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    expect(screen.getByTestId("share-link-confirm")).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks once per plan: after confirming, the next click on the same plan copies directly", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
 

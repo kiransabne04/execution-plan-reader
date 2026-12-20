@@ -22,10 +22,21 @@ export function ShareLinkButton({ rawText }: ShareLinkButtonProps) {
   const [status, setStatus] = useState<Status>("idle")
   const [builtUrl, setBuiltUrl] = useState<string | null>(null)
   // Episode 36, Story 36.4 — the link carries the whole plan, so the first
-  // click explains that and asks; once confirmed, later clicks in the same
-  // page session copy straight away. Kept in memory only: a stored
-  // "don't ask again" would silently apply to someone else's plan later.
-  const [acknowledged, setAcknowledged] = useState(false)
+  // click explains that and asks. A confirmation covers exactly the plan
+  // text it was given for: any other plan (a new paste, an edit, a sample)
+  // asks again. Held in component state only — never written to storage —
+  // and it holds nothing the component doesn't already hold in `rawText`.
+  const [acknowledgedFor, setAcknowledgedFor] = useState<string | null>(null)
+  const acknowledged = acknowledgedFor === rawText
+
+  // A different plan resets any open confirmation or "copied" message, so a
+  // confirmation shown for one plan can never be accepted for the next.
+  const [statusFor, setStatusFor] = useState(rawText)
+  if (statusFor !== rawText) {
+    setStatusFor(rawText)
+    setStatus("idle")
+    setBuiltUrl(null)
+  }
 
   const handleClick = () => {
     // A plan too large to share needs no privacy warning — say so first.
@@ -43,7 +54,7 @@ export function ShareLinkButton({ rawText }: ShareLinkButtonProps) {
   }
 
   const handleConfirm = () => {
-    setAcknowledged(true)
+    setAcknowledgedFor(rawText)
     void copyLink()
   }
 
