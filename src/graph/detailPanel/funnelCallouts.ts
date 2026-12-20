@@ -65,7 +65,7 @@ const CALLOUTS: Record<Engine, FunnelCallout> = {
 export type SnapshotReviewTopic = "estimates" | "memory" | "io" | "repeated-work"
 
 const SNAPSHOT_REVIEW_BASE =
-  "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_snapshot_review&utm_content="
+  "https://walstack.io/snapshot?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_snapshot_review&utm_content="
 
 export const WALSTACK_SNAPSHOT_REVIEW_URLS: Record<SnapshotReviewTopic, string> = {
   estimates: `${SNAPSHOT_REVIEW_BASE}estimates`,

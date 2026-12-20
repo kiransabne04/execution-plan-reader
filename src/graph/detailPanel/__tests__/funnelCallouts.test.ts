@@ -40,7 +40,7 @@ describe("snapshot review hand-off", () => {
   it("every snapshot-review URL is a fixed walstack.io URL with a closed set of UTM values", () => {
     for (const [topic, url] of Object.entries(WALSTACK_SNAPSHOT_REVIEW_URLS)) {
       const parsed = new URL(url)
-      expect(parsed.origin + parsed.pathname).toBe("https://walstack.io/postgresql-performance-investigation")
+      expect(parsed.origin + parsed.pathname).toBe("https://walstack.io/snapshot")
       expect(Object.fromEntries(parsed.searchParams)).toEqual({
         utm_source: "planreader",
         utm_medium: "tool",
