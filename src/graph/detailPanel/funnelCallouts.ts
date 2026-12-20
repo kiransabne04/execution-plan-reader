@@ -30,7 +30,18 @@ export const WALSTACK_CREATOR_URL =
 export const WALSTACK_LABS_NAME = "WalStack Labs"
 export const WALSTACK_LABS_BYLINE = `Built by ${WALSTACK_LABS_NAME}`
 export const WALSTACK_LABS_URL =
-  "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=brand_byline"
+  "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=brand_byline&utm_content=app_header"
+// Story 36.7 — the same byline on the three product landing pages, tagged
+// separately so referrals from the app and from the landing pages can be
+// told apart on walstack.io.
+export const WALSTACK_LABS_LANDING_URL =
+  "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=brand_byline&utm_content=landing_footer"
+// Story 36.7 — the PostgreSQL landing page's two hand-off links, tagged
+// apart from the in-app hand-off that shares their campaign.
+export const WALSTACK_POSTGRES_LANDING_URL =
+  "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff&utm_content=postgres_landing"
+export const WALSTACK_SAMPLE_REPORT_LANDING_URL =
+  "https://walstack.io/sample-report?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff&utm_content=postgres_landing"
 export const WALSTACK_HEADER_HELP_URL =
   "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help"
 

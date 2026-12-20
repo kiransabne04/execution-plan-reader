@@ -7,7 +7,7 @@
 // Deliberately no "Deep learning resources" section (see
 // snowflakeLandingContent.ts's own header comment) and no Query Context /
 // QUERY_HISTORY / warehouse-queuing content anywhere on this page.
-import { WALSTACK_LABS_BYLINE, WALSTACK_LABS_URL } from "../graph/detailPanel/funnelCallouts"
+import { WALSTACK_LABS_BYLINE, WALSTACK_LABS_LANDING_URL } from "../graph/detailPanel/funnelCallouts"
 import {
   ANALYZER_CTA_HREF,
   ANALYZER_CTA_TEXT,
@@ -98,7 +98,7 @@ export function SnowflakeLandingPage() {
       <footer className="landing-page__footer">
         <a href={ANALYZER_CTA_HREF}>&larr; Back to PlanReader</a>
         {" · "}
-        <a href={WALSTACK_LABS_URL} data-testid="walstack-labs-byline">{WALSTACK_LABS_BYLINE}</a>
+        <a href={WALSTACK_LABS_LANDING_URL} data-testid="walstack-labs-byline">{WALSTACK_LABS_BYLINE}</a>
       </footer>
     </div>
   )

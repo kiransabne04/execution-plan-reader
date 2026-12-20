@@ -22,7 +22,9 @@ describe("getFunnelCallout", () => {
     for (const destination of [WALSTACK_LABS_URL, WALSTACK_POSTGRES_URL, WALSTACK_SQLSERVER_URL, WALSTACK_SNOWFLAKE_URL, WALSTACK_SAMPLE_REPORT_URL, WALSTACK_CREATOR_URL, WALSTACK_HEADER_HELP_URL]) {
       const url = new URL(destination)
       expect(url.origin).toBe("https://walstack.io")
-      expect([...url.searchParams.keys()]).toEqual(["utm_source", "utm_medium", "utm_campaign"])
+      // Story 36.7 allows an optional utm_content naming the surface.
+      expect([...url.searchParams.keys()].slice(0, 3)).toEqual(["utm_source", "utm_medium", "utm_campaign"])
+      expect([...url.searchParams.keys()].slice(3).every((k) => k === "utm_content")).toBe(true)
       expect(url.hash).toBe("")
     }
   })

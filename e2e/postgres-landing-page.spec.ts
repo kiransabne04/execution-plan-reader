@@ -48,10 +48,10 @@ test("one-plan boundary links to the investigation and sample report while the f
   await expect(section).toContainText("You choose separately what evidence to share")
   await expect(section.getByRole("link", { name: "Explore professional PostgreSQL help" })).toHaveAttribute(
     "href",
-    "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff",
+    "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff&utm_content=postgres_landing",
   )
   await expect(section.getByRole("link", { name: "View a sample report" })).toHaveAttribute(
     "href",
-    "https://walstack.io/sample-report?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff",
+    "https://walstack.io/sample-report?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff&utm_content=postgres_landing",
   )
 })
