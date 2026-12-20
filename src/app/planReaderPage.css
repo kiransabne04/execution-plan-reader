@@ -234,9 +234,13 @@
 }
 
 .paste-box__sample-button {
-  display: flex;
+  /* Story 36.1: two rows — engine + description, then format + where the
+     sample came from — so the provenance label never costs a third line. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  gap: 6px;
+  column-gap: 6px;
+  row-gap: 2px;
   width: 100%;
   padding: 7px 9px;
   border: 1px solid var(--pr-border);
@@ -271,6 +275,20 @@
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--pr-text-muted);
+}
+
+/* Story 36.1: says whether a sample is a real captured plan or a
+   hand-written illustration, so a hand-written one is never mistaken for
+   evidence. */
+.paste-box__sample-provenance {
+  flex: none;
+  font-size: 10px;
+  color: var(--pr-text-muted);
+  font-style: italic;
+}
+
+.paste-box__sample-provenance--captured {
+  font-style: normal;
 }
 
 /* Design review: the mock's rail has nothing below the privacy line — the

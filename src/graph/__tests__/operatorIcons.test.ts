@@ -69,6 +69,7 @@ const ACCEPTED_UNMAPPED_OPERATOR_TYPES = [
   "exchange",
   "filter",
   "gather",
+  "gather_merge",
   // Episode 24 — the first fixtures to actually exercise Materialize/
   // Memoize nodes (they existed in operatorMap.ts/this file's own doc
   // comment as deliberately-unmapped-to-a-specific-icon types already;

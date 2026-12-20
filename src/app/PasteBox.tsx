@@ -295,6 +295,12 @@ export function PasteBox({ onAnalyze, initialText, dontSave, onDontSaveChange, h
               <span className="paste-box__sample-engine">{sample.engineLabel}</span>
               <span className="paste-box__sample-description">— {sample.description}</span>
               <span className="paste-box__sample-format">{sample.formatLabel}</span>
+              <span
+                className={`paste-box__sample-provenance${sample.captured ? " paste-box__sample-provenance--captured" : ""}`}
+                data-testid="sample-plan-provenance"
+              >
+                {sample.provenance}
+              </span>
             </button>
           ))}
         </div>

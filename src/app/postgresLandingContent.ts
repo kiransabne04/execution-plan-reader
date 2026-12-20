@@ -72,7 +72,7 @@ export const HOW_TO_GENERATE_TEXT_LABEL = "For plain text:"
 export const HOW_TO_GENERATE_TEXT_COMMAND = "EXPLAIN ANALYZE SELECT ...;"
 
 export const TRY_SAMPLE_HEADING = "Try a sample plan"
-export const TRY_SAMPLE_BODY = "No plan handy? Load a real Postgres sample and see PlanReader work immediately — no paste required."
+export const TRY_SAMPLE_BODY = "No plan handy? Load a real, captured Postgres plan and see PlanReader work immediately — no paste required."
 export const TRY_SAMPLE_CTA_TEXT = "Try a sample Postgres plan"
 export const TRY_SAMPLE_CTA_HREF = "/#sample-plans"
 
