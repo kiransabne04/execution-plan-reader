@@ -50,6 +50,22 @@
   filter: brightness(1.08);
 }
 
+/* Episode 36, Story 36.5 — pre-existing bug found in the release check:
+   each page's inline no-JS stylesheet sets `.landing-page a { color: #9184d9 }`
+   (specificity 0,1,1), which outranks `.landing-page__cta` (0,1,0) once
+   React hydrates, so the primary button showed accent text on an accent
+   background — "Analyze your plan free" was invisible. */
+.landing-page a.landing-page__cta {
+  color: white;
+}
+
+/* Same release check: headings inherited a fixed 23.2px line-height, so a
+   32px H1 that wraps on a phone overlapped its own second line. */
+.landing-page h1,
+.landing-page h2 {
+  line-height: 1.2;
+}
+
 .landing-page__footer {
   padding-top: 32px;
   border-top: 1px solid var(--pr-border);

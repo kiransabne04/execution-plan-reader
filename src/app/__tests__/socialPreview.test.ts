@@ -60,3 +60,26 @@ describe("homepage social preview", () => {
     expect(pngSize(path.join(ROOT, "public/og-image.png"))).toEqual({ width: 1200, height: 630 })
   })
 })
+
+// Story 36.5 — the preview image presents its findings as real output from
+// real captured plans, so each quote must be exactly what the rules say.
+describe("og-image findings are verbatim rule output", () => {
+  it("every finding in scripts/og-image/og-image.html is produced by a captured sample", async () => {
+    const { analyzePlanText } = await import("../analyzePlan")
+    const { collectNodes } = await import("../../parsers/normalize")
+    const root = path.resolve(__dirname, "../../..")
+    const template = readFileSync(path.join(root, "scripts/og-image/og-image.html"), "utf8")
+    const quoted = [...template.matchAll(/<div class="text">([^<]+)<\/div>/g)].map((m) => m[1].replace(/&amp;/g, "&"))
+    expect(quoted.length).toBeGreaterThanOrEqual(3)
+    const produced = new Set<string>()
+    for (const f of [
+      "postgres/captured-correlated-filter-nested-loop.json",
+      "postgres/captured-parallel-hash-join-sort-spill.json",
+      "sqlserver/captured-correlated-filter-key-lookup.xml",
+    ]) {
+      const result = analyzePlanText(readFileSync(path.join(root, "src/fixtures", f), "utf8"))
+      for (const s of result.statements) for (const n of collectNodes(s.root)) for (const w of n.warnings) produced.add(w.shortText)
+    }
+    for (const q of quoted) expect(produced.has(q), q).toBe(true)
+  })
+})
