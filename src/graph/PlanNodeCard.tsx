@@ -1,3 +1,4 @@
+import { inclusiveTimeMs, totalActualRows } from "../parsers/executionTotals"
 import type { KeyboardEvent, MouseEvent } from "react"
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react"
 import { computeHandleOffsetPercent, targetHandleId, type ComparisonOverlay, type PlanNodeData } from "./buildGraphElements"
@@ -262,10 +263,13 @@ export function PlanNodeCard({ data }: PlanNodeCardProps) {
 }
 
 function formatMeta(planNode: PlanNodeData["planNode"]): string {
-  const rows = planNode.actualRows ?? planNode.estimatedRows
-  const time = planNode.actualTimeMs
+  // Story 36.2: rows and time across every loop/thread, matching the
+  // card's self-time % and loop badge (a 1,000-loop inner scan used to read
+  // "7 rows · 0.0ms" beside "44%").
+  const rows = totalActualRows(planNode) ?? planNode.estimatedRows
+  const time = inclusiveTimeMs(planNode)
   const parts: string[] = []
-  if (rows !== undefined) parts.push(`${rows.toLocaleString("en-US")} rows`)
+  if (rows !== undefined) parts.push(`${Math.round(rows).toLocaleString("en-US")} rows`)
   if (time !== undefined) parts.push(`${time.toFixed(1)}ms`)
   return parts.join(" · ")
 }

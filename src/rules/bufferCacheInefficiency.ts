@@ -24,6 +24,7 @@
 // ratio describes, just measured a different way because that's what
 // Snowflake actually exposes.
 
+import { ownIo } from "../parsers/executionTotals"
 import { computeCacheHitRatio, type PlanNode, type Warning } from "../parsers/normalize"
 import { formatNumber } from "./format"
 import type { Rule } from "./types"
@@ -45,7 +46,10 @@ export const SNOWFLAKE_DISK_IO_PERCENTAGE_THRESHOLD = 20
 
 function checkHitRatio(node: PlanNode): Warning[] {
   const io = node.io
-  if (!io || io.bufferReads === undefined) return []
+  // Story 36.2: judge this node's own hits/reads, not the cumulative
+  // Postgres figures that repeat a child's cache misses on every ancestor.
+  const own = ownIo(node)
+  if (!io || own.bufferReads === undefined) return []
 
   // SQL Server-specific (`readAheads` is undefined for Postgres — see
   // IoInfo's own doc comment — so this is a no-op there, `?? 0` leaves
@@ -59,10 +63,10 @@ function checkHitRatio(node: PlanNode): Warning[] {
   // pages as "reads") — otherwise a read-ahead-heavy scan could pass the
   // volume floor on its non-read-ahead reads alone but still get judged
   // against the UNADJUSTED ratio.
-  const nonReadAheadReads = Math.max(0, io.bufferReads - (io.readAheads ?? 0))
+  const nonReadAheadReads = Math.max(0, own.bufferReads - (io.readAheads ?? 0))
   if (nonReadAheadReads < MIN_BUFFER_READS_THRESHOLD) return []
 
-  const adjustedRatio = computeCacheHitRatio(io.bufferHits, nonReadAheadReads)
+  const adjustedRatio = computeCacheHitRatio(own.bufferHits, nonReadAheadReads)
   if (adjustedRatio === undefined || adjustedRatio >= CACHE_HIT_RATIO_THRESHOLD) return []
 
   const hitPercent = Math.round(adjustedRatio * 100)

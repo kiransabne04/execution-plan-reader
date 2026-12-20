@@ -19,6 +19,7 @@
 // file always used (still the only path for Postgres/SQL Server, which
 // never populate `inputRows`). See that file's own header comment.
 
+import { totalActualRows } from "../parsers/executionTotals"
 import { isNativeInputRows, resolveInputRows } from "./inputRowsDetail"
 import { formatNumber } from "./format"
 import type { Rule } from "./types"
@@ -34,7 +35,10 @@ export const JOIN_OPERATOR_TYPES = new Set(["hash_join", "nested_loop_join", "me
 export const explodingJoin: Rule = (node) => {
   if (!JOIN_OPERATOR_TYPES.has(node.operatorType)) return []
 
-  const outputRows = node.actualRows ?? node.estimatedRows
+  // Story 36.2: rows across all loops on both sides. Postgres reports a
+  // nested loop's inner side per loop, so comparing the join's output with
+  // one loop's worth of inner rows flagged every ordinary 1:N join.
+  const outputRows = totalActualRows(node) ?? node.estimatedRows
   if (outputRows === undefined || !Number.isFinite(outputRows) || outputRows <= 0) return []
 
   const maxInputRows = resolveInputRows(node)

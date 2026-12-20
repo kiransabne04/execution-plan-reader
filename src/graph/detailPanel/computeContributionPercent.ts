@@ -11,6 +11,7 @@
 // plans are legitimate input) — returns undefined (an honest "not
 // available") rather than a nonsensical number.
 
+import { inclusiveTimeMs } from "../../parsers/executionTotals"
 import type { PlanNode } from "../../parsers/normalize"
 import type { PlanContext } from "../../rules/types"
 
@@ -18,7 +19,9 @@ export function computeContributionPercent(node: PlanNode, context: PlanContext)
   const total = context.totalActualTimeMs ?? context.totalEstimatedCost
   if (total === undefined || !Number.isFinite(total) || total <= 0) return undefined
 
-  const value = node.actualTimeMs ?? node.estimatedCost
+  // Story 36.2: loop/thread-aware inclusive time, not the raw per-loop
+  // (Postgres) or thread-summed (SQL Server) figure.
+  const value = inclusiveTimeMs(node) ?? node.estimatedCost
   if (value === undefined || !Number.isFinite(value) || value < 0) return undefined
 
   return (value / total) * 100

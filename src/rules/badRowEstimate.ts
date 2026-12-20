@@ -23,6 +23,7 @@
 // freshness, correlated columns, extended statistics, skewed data,
 // predicates, parameter values) — never a single claimed root cause.
 
+import { comparableRowCounts } from "../parsers/executionTotals"
 import type { PlanNode, Warning } from "../parsers/normalize"
 import { JOIN_OPERATOR_TYPES } from "./explodingJoin"
 import { formatNumber } from "./format"
@@ -90,6 +91,20 @@ export function computeMismatchFactor(
 }
 
 /**
+ * Story 36.2: the mismatch factor for a node, with estimate and actual put
+ * on the same basis first (`comparableRowCounts`). SQL Server's estimate is
+ * per execution while its actual covers every execution, so comparing the
+ * raw fields flagged every accurately-estimated inner side of a nested
+ * loop (a Key Lookup estimated at 0.6 rows per execution that returned
+ * 6,667 rows over 10,000 executions read as "11,000x off"). Every caller
+ * that shows a mismatch for a node goes through this, never the raw fields.
+ */
+export function computeNodeMismatchFactor(node: PlanNode): MismatchFactorResult | undefined {
+  const counts = comparableRowCounts(node)
+  return counts ? computeMismatchFactor(counts.estimated, counts.actual) : undefined
+}
+
+/**
  * Story 25.4's materiality grading, kept as its own pure function so it's
  * directly unit-testable against the story's two worked examples without
  * going through the full rule. Three independent escalation signals toward
@@ -111,7 +126,7 @@ export function computeMismatchFactor(
  * business walking the tree itself).
  */
 export function severityForEstimateError(
-  node: Pick<PlanNode, "operatorType" | "actualTimeMs">,
+  node: Pick<PlanNode, "operatorType" | "actualTimeMs" | "actualInclusiveTimeMs">,
   estimatedRows: number,
   actualRows: number,
   factor: number | undefined,
@@ -121,45 +136,78 @@ export function severityForEstimateError(
   if (absDifference < ABS_ROW_DIFFERENCE_MATERIALITY_FLOOR) return "info"
 
   const veryLargeRatio = factor === undefined || factor >= LARGE_RATIO_THRESHOLD
+  const nodeTimeMs = node.actualInclusiveTimeMs ?? node.actualTimeMs
   const meaningfulRuntimeShare =
     context.hasActualData &&
     context.totalActualTimeMs !== undefined &&
     context.totalActualTimeMs > 0 &&
-    node.actualTimeMs !== undefined &&
-    node.actualTimeMs / context.totalActualTimeMs >= RUNTIME_SHARE_THRESHOLD
+    nodeTimeMs !== undefined &&
+    nodeTimeMs / context.totalActualTimeMs >= RUNTIME_SHARE_THRESHOLD
   const feedsJoin = JOIN_OPERATOR_TYPES.has(node.operatorType)
 
   const escalationSignals = [veryLargeRatio, meaningfulRuntimeShare, feedsJoin].filter(Boolean).length
   return escalationSignals >= 2 ? "critical" : "warning"
 }
 
+const parentMaps = new WeakMap<PlanNode[], Map<string, PlanNode>>()
+
+/** Story 36.2: whether a Postgres Limit sits above this node. Postgres's
+ * row estimate for a node under a Limit is what it would produce if run to
+ * completion; the Limit stops pulling rows early, so "far fewer rows than
+ * estimated" there is the Limit working, not an estimate error. (A real
+ * captured top-N query reported a Sort as "9,682x off" for exactly this.)
+ * SQL Server needs no equivalent: its EstimateRows already applies the row
+ * goal. */
+function isBelowPostgresLimit(node: PlanNode, context: PlanContext): boolean {
+  if (node.engine !== "postgres") return false
+  let parents = parentMaps.get(context.allNodes)
+  if (!parents) {
+    parents = new Map()
+    for (const n of context.allNodes) for (const c of n.children) parents.set(c.id, n)
+    parentMaps.set(context.allNodes, parents)
+  }
+  for (let p = parents.get(node.id); p; p = parents.get(p.id)) {
+    if (p.operatorType === "limit") return true
+  }
+  return false
+}
+
 export const badRowEstimate: Rule = (node, context) => {
   if (SUPPRESSED_OPERATOR_TYPES.has(node.operatorType)) return []
 
-  const { estimatedRows, actualRows } = node
-  // Redundant with the guard inside computeMismatchFactor, but restores
-  // TypeScript's narrowing at this call site (a plain function call can't
-  // narrow the caller's own locals the way an inline check can) — cheap,
-  // and keeps this file free of non-null assertions.
-  if (estimatedRows === undefined || actualRows === undefined) return []
+  // Story 36.2: estimate and actual on the same basis (see
+  // `computeNodeMismatchFactor`). Severity's absolute-difference floor uses
+  // the same like-for-like pair, never the raw fields.
+  const counts = comparableRowCounts(node)
+  if (!counts) return []
+  const { estimated: estimatedRows, actual: actualRows } = counts
 
   const result = computeMismatchFactor(estimatedRows, actualRows)
   if (!result || !result.isBad) return []
+  if (result.direction === "fewer" && isBelowPostgresLimit(node, context)) return []
 
   const { direction, factor } = result
   const factorText = factor !== undefined ? `${formatNumber(factor)}x` : "far"
   const severity = severityForEstimateError(node, estimatedRows, actualRows, factor, context)
 
   const ratioForDisplay = actualRows === 0 ? Infinity : actualRows / estimatedRows
+  const estimateText = formatNumber(Math.round(estimatedRows))
+  const basisNote =
+    counts.basis === "all-executions" && counts.estimatedExecutions !== undefined
+      ? ` Both figures cover all executions: SQL Server estimated ${formatNumber(node.estimatedRows ?? 0)} rows per execution ` +
+        `over about ${formatNumber(Math.round(counts.estimatedExecutions))} executions.`
+      : counts.basis === "per-loop" && node.loops !== undefined && node.loops > 1
+        ? ` Both figures are per loop; this operator ran ${formatNumber(node.loops)} times.`
+        : ""
 
   return [
     {
       ruleId: "bad-row-estimate",
       severity,
-      shortText: `Estimate off by ${factorText}: expected ${formatNumber(estimatedRows)} rows, got ${formatNumber(actualRows)}.`,
+      shortText: `Estimate off by ${factorText}: expected ${estimateText} rows, got ${formatNumber(actualRows)}.`,
       longText:
-        `The planner estimated ${formatNumber(estimatedRows)} rows for this ${node.rawOperatorLabel} but ` +
-        `${formatNumber(actualRows)} actually came out — ${factorText} ${direction} than expected. Bad estimates ` +
+        `The planner estimated ${estimateText} rows for this ${node.rawOperatorLabel} but ` +
+        `${formatNumber(actualRows)} actually came out — ${factorText} ${direction} than expected.${basisNote} Bad estimates ` +
         `like this often cascade into a worse plan shape further up the tree (e.g. the wrong join algorithm gets ` +
         `picked). This single plan can't confirm a single root cause — large estimate errors may warrant checking ` +
         `statistics freshness, correlated columns, extended statistics, skewed data, predicates, and parameter ` +

@@ -15,6 +15,7 @@
 // the exact same children-derivation those rules already did — a safe,
 // behavior-preserving drop-in for `explodingJoin.ts`'s own cross-engine use.
 
+import { totalActualRows } from "../parsers/executionTotals"
 import type { PlanNode } from "../parsers/normalize"
 
 /**
@@ -30,7 +31,7 @@ export function resolveInputRows(node: PlanNode): number | undefined {
   if (native !== undefined && Number.isFinite(native) && native > 0) return native
 
   const childRows = node.children
-    .map((c) => c.actualRows ?? c.estimatedRows)
+    .map((c) => totalActualRows(c) ?? c.estimatedRows)
     .filter((r): r is number => r !== undefined && Number.isFinite(r) && r > 0)
   if (childRows.length === 0) return undefined
   return Math.max(...childRows)

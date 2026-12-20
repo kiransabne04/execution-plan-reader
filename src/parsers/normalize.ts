@@ -427,6 +427,20 @@ export interface PlanNode {
    * no equivalent "time to first row" figure in this app's current parsers. */
   actualStartupTimeMs?: number
   loops?: number
+  /** Episode 36, Story 36.2 — derived by `executionTotals.ts`, never read
+   * from the plan directly: approximate wall-clock time spent in this node
+   * and everything under it, across all loops and threads (Postgres:
+   * `time × loops`, divided by process count inside a parallel Gather;
+   * SQL Server: slowest thread, plus children for batch-mode operators).
+   * Undefined when the engine reports no per-node time (Snowflake). */
+  actualInclusiveTimeMs?: number
+  /** Story 36.2 — derived: approximate wall-clock time in this node alone
+   * (inclusive minus children's inclusive, floored at 0; SQL Server
+   * batch-mode operators report this directly). */
+  actualSelfTimeMs?: number
+  /** Story 36.2 — derived: rows produced across every loop/execution
+   * (Postgres `rows × loops`; SQL Server/Snowflake already report totals). */
+  actualTotalRows?: number
   /** SQL Server-specific (`ActualRebinds`/`ActualRewinds` on
    * `RunTimeCountersPerThread`) — meaningful mainly for a Spool or the
    * inner side of a correlated nested loop. A rebind means the cached

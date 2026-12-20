@@ -32,4 +32,8 @@ describe("SAMPLE_FIXTURES", () => {
     expect(Math.max(...collectNodes(root).map((n) => n.loops ?? 0))).toBe(1000)
   })
 
+  it("the SQL Server sample fires the key lookup finding it describes", () => {
+    const sample = SAMPLE_FIXTURES.find((s) => s.engine === "sqlserver")!
+    expect(ruleIds(sample.text).has("key-lookup-explosion")).toBe(true)
+  })
 })

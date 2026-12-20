@@ -4,6 +4,7 @@
 // would reinforce a well-known beginner misconception instead of
 // correcting it. See .claude/skills/rule-engine-authoring/SKILL.md.
 
+import { totalActualRows } from "../parsers/executionTotals"
 import type { PlanNode } from "../parsers/normalize"
 import { formatNumber } from "./format"
 import type { Rule } from "./types"
@@ -13,7 +14,9 @@ export const LARGE_TABLE_ROW_THRESHOLD = 10_000
 export const seqScanOnLargeTable: Rule = (node) => {
   if (node.operatorType !== "seq_scan") return []
 
-  const rowCount = node.actualRows ?? node.estimatedRows
+  // Story 36.2: rows across every loop/parallel process, not one
+  // process's share (a 3-process parallel scan reported a third).
+  const rowCount = totalActualRows(node) ?? node.estimatedRows
   if (rowCount === undefined || !Number.isFinite(rowCount) || rowCount <= LARGE_TABLE_ROW_THRESHOLD) {
     return []
   }

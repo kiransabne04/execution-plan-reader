@@ -178,4 +178,43 @@ describe("computeMismatchFactor", () => {
     const result = computeMismatchFactor(12_400, 1_182_904)
     expect(warnings[0].shortText).toContain(`${result?.factor}x`)
   })
+
+  // Episode 36, Story 36.2 — SQL Server's EstimateRows is per execution;
+  // ActualRows covers all executions.
+  describe("SQL Server estimate basis", () => {
+    it("does not fire on an accurate per-execution estimate on a nested loop inner side", () => {
+      const lookup = makeNode({
+        engine: "sqlserver",
+        operatorType: "key_lookup",
+        rawOperatorLabel: "Key Lookup (Clustered)",
+        estimatedRows: 0.6,
+        actualRows: 6667,
+        loops: 10_000,
+        attributes: { EstimateRebinds: "10999", EstimateRewinds: "0" },
+      })
+      expect(badRowEstimate(lookup, makeContext(lookup))).toEqual([])
+    })
+
+    it("still fires when the all-executions estimate is genuinely off, and says so", () => {
+      const seek = makeNode({
+        engine: "sqlserver",
+        operatorType: "index_seek",
+        rawOperatorLabel: "Index Seek",
+        estimatedRows: 1,
+        actualRows: 50_000,
+        loops: 100,
+        attributes: { EstimateRebinds: "99", EstimateRewinds: "0" },
+      })
+      const [w] = badRowEstimate(seek, makeContext(seek))
+      expect(w.shortText).toBe("Estimate off by 500x: expected 100 rows, got 50,000.")
+      expect(w.longText).toContain("Both figures cover all executions")
+    })
+
+    it("labels Postgres figures as per loop when the node looped", () => {
+      const scan = makeNode({ estimatedRows: 15, actualRows: 500, loops: 2 })
+      const [w] = badRowEstimate(scan, makeContext(scan))
+      expect(w.longText).toContain("Both figures are per loop; this operator ran 2 times.")
+    })
+  })
 })
+

@@ -5,6 +5,7 @@
 // rather than writing parallel rendering logic per encoding). See
 // .claude/skills/graph-visualization/SKILL.md.
 
+import { inclusiveTimeMs, totalActualRows } from "../parsers/executionTotals"
 import { collectNodes, type PlanNode } from "../parsers/normalize"
 
 export const NODE_WIDTH_RANGE = { min: 150, max: 300 } as const
@@ -20,15 +21,21 @@ export type MetricKey = "actualTimeMs" | "estimatedCost" | "actualRows" | "estim
 /** "Actual time when available, estimated cost otherwise" per the technical
  * spec — falls further back to row counts so every node still gets a
  * meaningful size/color even on an estimate-only, row-less edge case. */
+//
+// Story 36.2: actual time and actual rows read the loop/thread-aware totals
+// from `executionTotals.ts`, so a node executed 10,000 times is no longer
+// sized and colored as if it ran once.
 export function pickMetricValue(node: PlanNode, metric: MetricKey): number {
+  const time = inclusiveTimeMs(node)
+  const rows = totalActualRows(node)
   const value =
     metric === "actualTimeMs"
-      ? (node.actualTimeMs ?? node.estimatedCost ?? node.actualRows ?? node.estimatedRows)
+      ? (time ?? node.estimatedCost ?? rows ?? node.estimatedRows)
       : metric === "estimatedCost"
-        ? (node.estimatedCost ?? node.actualTimeMs ?? node.actualRows ?? node.estimatedRows)
+        ? (node.estimatedCost ?? time ?? rows ?? node.estimatedRows)
         : metric === "actualRows"
-          ? (node.actualRows ?? node.estimatedRows)
-          : (node.estimatedRows ?? node.actualRows)
+          ? (rows ?? node.estimatedRows)
+          : (node.estimatedRows ?? rows)
 
   // Floor at 0 — negative/NaN/undefined must never produce a degenerate or
   // invisible node (zero-cost Result nodes are legitimate input).
@@ -91,7 +98,7 @@ export interface EdgeWidthScale {
 /** Edge thickness scales with row count flowing between operators — the
  * child's row count (what it produced, flowing up into its parent). */
 export function buildEdgeWidthScale(root: PlanNode): EdgeWidthScale {
-  const rows = collectNodes(root).map((node) => Math.max(0, node.actualRows ?? node.estimatedRows ?? 0))
+  const rows = collectNodes(root).map((node) => Math.max(0, totalActualRows(node) ?? node.estimatedRows ?? 0))
   const maxRows = Math.max(0, ...rows)
 
   const widthFor = (value: number): number => {

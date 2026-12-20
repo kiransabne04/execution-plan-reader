@@ -31,6 +31,10 @@ export function makeNode(overrides: Partial<PlanNode> = {}): PlanNode {
     actualTimePerExecutionMs: overrides.actualTimePerExecutionMs,
     actualStartupTimeMs: overrides.actualStartupTimeMs,
     loops: overrides.loops,
+    // Episode 36, Story 36.2 — derived loop/thread-aware totals.
+    actualInclusiveTimeMs: overrides.actualInclusiveTimeMs,
+    actualSelfTimeMs: overrides.actualSelfTimeMs,
+    actualTotalRows: overrides.actualTotalRows,
     rebinds: overrides.rebinds,
     rewinds: overrides.rewinds,
     role: overrides.role ?? ("main" as PlanNodeRole),

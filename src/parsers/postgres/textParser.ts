@@ -10,6 +10,7 @@
 // (auto_explain) work the same as space-indented psql output.
 
 import { PlanParseError, type PlanNode, type PlanNodeRole } from "../normalize"
+import { annotateExecutionTotals } from "../executionTotals"
 import { cleanup } from "./cleanup"
 import { derivePostgresExtendedFields } from "./extendedFields"
 import { mapPostgresOperatorType } from "./operatorMap"
@@ -140,7 +141,7 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
   root.planningTimeMs = parseMsValue(root.attributes["Planning Time"])
   root.executionTimeMs = parseMsValue(root.attributes["Execution Time"])
 
-  return root
+  return annotateExecutionTotals(root)
 }
 
 /** `"0.123 ms"` (the TEXT format's own raw-attribute string, unit and all)
