@@ -2756,3 +2756,192 @@ product before I have to paste anything.
 | Scope creep into Query Context / Episode 35 territory | That's a held, architecturally-undecided feature — implying it exists on a live marketing page would be a real product misstatement | Explicit negative test asserts the terminology's total absence from this page |
 | No natural "deep learning resources" link exists for Snowflake | Inventing a placeholder link would repeat the Episode 9 "placeholder URL" pattern this codebase already flagged as a pre-launch TODO elsewhere | Section omitted for this page rather than filled with an invented or unrelated URL |
 | Content drift, preview noindex, direct `.html` request | Same as Story 03.1 | Same handling as Story 03.1 |
+
+## Episode 36 — Credibility and WalStack funnel
+
+User-directed, from a prioritized business list (2026-12-19): P0 make the
+tool technically credible (real sample plans, verified row/loop/time math),
+P1 tie it visibly to WalStack Labs and convert LinkedIn traffic without
+weakening the privacy model, P2 measure referrals and publish real
+investigations. Number 35 stays reserved for the held Snowflake Query
+Context episode.
+
+Decisions taken with the user before building: referral measurement is UTM
+tags on outbound links only (no analytics script, no beacon — the
+`networkGuard` rule stands); the snapshot-review hand-off points to
+WalStack's live `/snapshot` page (verified by the user 2026-12-20); PostgreSQL and SQL
+Server samples are captured from Docker containers, Snowflake stays a
+documented, labelled gap until the capture script is run on a real account.
+
+### Story 36.1 — Replace synthetic sample plans with reproducible captures
+
+As a polyglot backend/data engineer (Persona B), I want the sample plans to
+be real output from a real database, so that I can trust the findings the
+tool shows me before I paste my own plan.
+
+**Acceptance criteria**
+- `scripts/capture-samples/postgres/capture.sh` and `scripts/capture-samples/sqlserver/capture.sh` start a throwaway container, load a deterministic seed (no `random()`/`NEWID()`), warm the cache, and write `src/fixtures/<engine>/captured-*.{json,xml}`.
+- Each engine's `PROVENANCE.md` (next to the script) records server version, image, settings, seed and capture date.
+- Re-running a script reproduces the same plan shape and row counts (timings may differ).
+- The in-app PostgreSQL and SQL Server samples load captured files; each sample button states its provenance ("Real capture, PostgreSQL 17" / "Illustrative, hand-written").
+- `scripts/capture-samples/snowflake/capture.sql` documents how to capture a Snowflake sample by hand.
+- No page copy calls a hand-written sample "real".
+
+**Testing approach**
+- `sampleFixtures.test.ts`: captured samples exist and have provenance; uncaptured ones say "hand-written"; each sample still fires the findings its description promises.
+- `PasteBox.test.tsx`: provenance labels render.
+- Parser tests against the captured SQL Server plans for any shape the hand-written fixtures got wrong.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| ANALYZE samples rows randomly | Different statistics give a different plan shape on each capture (seen: Index Scan vs Bitmap Heap Scan) | Seed sets `default_statistics_target = 10000` so ANALYZE reads every row |
+| SQL Server image is amd64 only | Fails on Apple silicon without emulation | `--platform linux/amd64`, documented in the script header |
+| Fixture walkers don't recurse | A `captured/` sub-folder broke four suite-wide fixture tests | Flat `captured-*` file names; provenance lives beside the scripts |
+| Hand-written fixture shape differs from real output | Real key lookups and execution mode were parsed wrongly | Real captures are regression fixtures; parser fixed (see 36.2) |
+
+### Story 36.2 — Validate row-count, loop and timing calculations
+
+As a stuck junior/mid-level developer (Persona A), I want every row count,
+time and percentage to be calculated the way the engine meant it, so that
+the tool never points me at the wrong operator.
+
+**Acceptance criteria**
+- One module (`src/parsers/executionTotals.ts`) derives per-node `actualInclusiveTimeMs`, `actualSelfTimeMs` and `actualTotalRows`: Postgres `time × loops`, divided by process count inside a Gather; SQL Server slowest thread (not thread sum), batch-mode time treated as self time.
+- Self-time badge, contribution %, node rank, heatmap, edge widths and rule runtime shares all read these; no node shows more than 100% of the plan.
+- `bad-row-estimate` compares like with like: SQL Server estimate × estimated executions (SSMS "for all executions"); Postgres per loop, saying so when it looped; no "fewer rows" finding for a Postgres node whose output a Limit cut short — only when every operator between it and the Limit pulls rows on demand. Fully consumed inputs (hash-join build side, a Sort's or hashed aggregate's input, a non-semi nested loop's inner side) keep genuine estimate findings.
+- `exploding-join`, `seq-scan-on-large-table`, `filter-rows-discarded` use totals on the right basis; `temp-io` and `buffer-cache-inefficiency` use each Postgres node's own I/O, not the cumulative figure.
+- SQL Server parser reads `ActualExecutionMode` from `RunTimeCountersPerThread` and recognises a key lookup written as Clustered Index Seek + `IndexScan Lookup="1"`.
+- PostgreSQL parallel sort space and hash-aggregate `Disk Usage` are summed over the leader and every worker (JSON `Workers[]`, TEXT inline and VERBOSE worker lines); a figure some processes didn't report is labelled partial ("at least", "N of M processes reported"), where M is the processes that **participated** (per-worker loops when given), never the node's loop count; a process that sorted in memory or reported 0 kB of disk counts as reported ("in W of R processes"); the summed peak space is labelled as such and kept distinct from cumulative temp-file I/O; a parallel hash table's peak memory is labelled "largest process".
+- PostgreSQL 18 fractional `rows=` values parse in TEXT plans.
+- Approximations and limitations are documented with measured sizes in `docs/10-node-stats-field-catalog.md` §8a.
+
+**Testing approach**
+- `executionTotals.test.ts`: invariants on every captured plan (no >100% share, self ≤ inclusive, Σ self ≈ root), plus engine-specific checks derived from each fixture's own raw fields, never hard-coded milliseconds.
+- Rule tests for each corrected basis (SQL Server all-executions estimate, Postgres 1:N nested loop, Limit: demand-limited output suppressed, hash-build/sort input/nested-loop inner kept), plus mixed memory/disk sorts, zero-spill workers and repeated execution inside a parallel section.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| Postgres nested loop inner side, 1,000 loops | Raw subtraction charged the loop with its inner side's time, and per-loop rows made 1:N joins look exploding | `time × loops`; totals on both sides of the join |
+| Postgres parallel workers | `loops` counts processes running at once; `time × loops` overstates wall-clock | Divide by the Gather child's loop count |
+| SQL Server DOP 10 | Thread sum made an aggregate read 881% of the query | Slowest thread |
+| SQL Server batch mode | Time is the operator's own, not inclusive | Self = reported; inclusive = self + children |
+| Operator with no runtime counters (Compute Scalar root) | Root time was undefined, so no percentages at all | Inclusive from children; self stays undefined |
+| Top-N Sort under Limit | "9,682x estimate error" that is the Limit working | Suppressed for "fewer" direction only on the Limit's demand-limited path; the sort's fully read input keeps a genuine finding; badge follows the rule |
+| Postgres BUFFERS/temp cumulative | Same 202 MB on six ancestors | Node minus children, CTE bodies excluded |
+| Postgres parallel sort spill | Node-level `Sort Space Used` is the leader's only: 3.1 MB shown of 9.1 MB | Leader + workers summed; partial coverage labelled against participating processes, not loops |
+| Postgres VERBOSE TEXT worker blocks | A worker's indented `Sort Method` line overwrote the leader's figure | Lines under a `Worker N:` line are routed to that worker |
+| Postgres 18 TEXT `rows=6.67` | Integer-only pattern dropped every actual figure | Decimal rows accepted |
+| Postgres TEXT `Partial HashAggregate` | Mapped to "unknown" operator | Mapped on the base label |
+
+### Story 36.3 — Visible "Built by WalStack Labs" identity
+
+As the WalStack team, we want every PlanReader surface to say it is built by
+WalStack Labs, so that people who use the free tool associate it with us.
+
+**Acceptance criteria**
+- App bar shows "by WalStack Labs" next to the PlanReader wordmark on every state, linking to walstack.io in a new tab with `rel="noopener noreferrer"`.
+- Footer credit reads "Built by Kiran Sabne at WalStack Labs"; the three landing pages' footers and the homepage static snapshot carry "Built by WalStack Labs".
+- JSON-LD gains `brand: WalStack Labs`; `publisher` stays the walstack.io practice entity.
+
+**Testing approach**
+- Component test for the byline; positioning test for JSON-LD; attribution test (36.7) covers the links.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| Changing `publisher.name` | Would contradict walstack.io's own structured data for the same `@id` | Added `brand` instead |
+| Narrow app bar on mobile | Extra text could push controls off screen | Short byline, muted, checked at mobile width |
+
+### Story 36.4 — Warn before sharing a plan in a URL
+
+As a stuck junior/mid-level developer (Persona A), I want to be told what a
+share link contains before it is copied, so that I don't paste confidential
+SQL, schema or values into a chat by accident.
+
+**Acceptance criteria**
+- First click on the share button opens an inline confirmation (never a browser dialog) naming what the link exposes: query text, table/column/index names, literal values; that chat apps and history keep links.
+- Nothing is copied until "Copy link anyway"; "Cancel" closes it.
+- A confirmation covers exactly the plan text it was given for: a different plan (new paste, edit, sample, or returning to an earlier plan after confirming another) asks again; an open confirmation is cleared when the plan changes. Held in component state only, never stored; a too-large plan says so without asking first.
+
+**Testing approach**
+- `PlanReaderPage.test.tsx`: confirm/cancel, no clipboard write before confirmation, ask-once behaviour, too-large path; e2e share flows updated to confirm.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| A stored "don't ask again" | Would silently apply to a later, more sensitive plan | Component state only, never web storage |
+| Confirm plan A, then load plan B | Consent to share A is not consent to share B | Consent is keyed to the exact plan text; B asks again |
+| Plan too large to share | Warning about a link that can't be made is noise | Size checked first |
+
+### Story 36.5 — Landing-page messaging and social preview
+
+As the WalStack team, we want a PlanReader link posted on LinkedIn to show a
+clear, credible preview and land on an outcome-first message, so that more
+people who see the post try the tool.
+
+**Acceptance criteria**
+- Homepage `og:title`/`twitter:title` ≤ 60 characters and outcome-led; `og:description` says what to paste and what you get.
+- New 1200×630 `public/og-image.png` rendered from a committed template (`scripts/og-image/`) showing real findings from the captured samples and "Built by WalStack Labs".
+- Every static page has `og:image:alt`/`twitter:image:alt` and a versioned image URL (`?v=N`) so LinkedIn's cache picks up the new image.
+- Hero tagline leads with the outcome ("Find out why a query is slow").
+- `<title>`, meta description and H1 unchanged (owned by Episode SEO-02).
+
+**Testing approach**
+- `socialPreview.test.ts` over all four static pages; image dimensions read from the PNG header.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| LinkedIn caches previews by URL for days | A new image at the same URL keeps showing the old one | `?v=2`; re-scrape with LinkedIn Post Inspector after deploy |
+| Invented example findings in the image | Would undercut the credibility P0 just built | Text is verbatim rule output from the captures |
+
+### Story 36.6 — Link relevant findings to WalStack's free PostgreSQL snapshot review
+
+As a polyglot backend/data engineer (Persona B), I want a PostgreSQL finding
+whose cause usually lies outside one plan to point me to a review of the
+whole workload, so that I know where to go when the plan alone isn't enough.
+
+**Acceptance criteria**
+- Findings in families `bad-row-estimate`, `disk-spill`, `sort-disk`, `hash-batching`, `temp-io`, `buffer-cache-inefficiency`, `seq-scan-on-large-table`, `index-only-heap-fetches`, `high-loop-count`, `nested-loop-explosion`, `materialize-repeated` map to four topics (estimates, memory, I/O, repeated work).
+- On a PostgreSQL node or plan with such a finding, the hand-off becomes "Get a free PostgreSQL snapshot review" with topic-specific text; other findings and other engines keep the existing hand-off.
+- Each topic has one fixed URL on `https://walstack.io/snapshot` (`utm_campaign=postgres_snapshot_review`, `utm_content=<topic>`); no plan-derived text ever enters a URL; same dismissal key as the existing PostgreSQL hand-off.
+
+**Testing approach**
+- `funnelCallouts.test.ts` (topic priority, rule families, fixed URLs), `WarningsSection.test.tsx`, `FindingsHandoff.test.tsx` (including the share-fragment check).
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| Several relevant findings | One CTA, not a stack | Priority: estimates, memory, repeated work, I/O |
+| Plan-local finding (non-sargable predicate) | A workload review isn't the answer | Not mapped; generic hand-off |
+
+### Story 36.7 — Measure usage and referrals without capturing plan contents
+
+As the WalStack team, we want to know how many enquiries come from PlanReader
+and from which surface, without PlanReader collecting anything about plans.
+
+**Acceptance criteria**
+- No analytics script, beacon or network call is added; `networkGuard` tests unchanged.
+- Every outbound walstack.io link carries `utm_source=planreader`, `utm_medium=tool`, a campaign from a closed list, and where a campaign appears on more than one surface, a fixed `utm_content` naming the surface or finding topic.
+- Tool usage (visits, plans analyzed) is not measured by PlanReader; it is stated as out of scope until an architecture discussion decides otherwise.
+
+**Testing approach**
+- `referralAttribution.test.ts` scans source and static HTML for every walstack.io link and checks its tags.
+
+**Edge cases to handle**
+| Case | Why it matters | Handling |
+|---|---|---|
+| A tag derived from plan data | Would leak plan content to walstack.io's analytics | Closed-set constants only, checked by test |
+| Same campaign on app and landing page | Referrals couldn't be told apart | `utm_content` per surface |
+
+### Story 36.8 — Publish genuine before/after performance investigations
+
+As a polyglot backend/data engineer (Persona B), I want to read real
+investigations with before/after plans and measurements, so that I can judge
+WalStack's expertise from evidence.
+
+Content work, not code: not started. Each piece should use the capture
+scripts (or a real, permissioned client case) so both plans can be loaded
+into PlanReader, and link to the analyzer with a campaign tag from 36.7.

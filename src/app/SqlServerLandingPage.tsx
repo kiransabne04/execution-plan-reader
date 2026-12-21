@@ -4,6 +4,7 @@
 // sql-server-execution-plan-analyzer.html — see that file's own comment).
 // No second copy of the analyzer/paste box lives here — the Analyzer CTA
 // and "Try a sample plan" CTA are plain links back to the real app at `/`.
+import { WALSTACK_LABS_BYLINE, WALSTACK_LABS_LANDING_URL } from "../graph/detailPanel/funnelCallouts"
 import {
   ANALYZER_CTA_HREF,
   ANALYZER_CTA_TEXT,
@@ -115,6 +116,8 @@ export function SqlServerLandingPage() {
 
       <footer className="landing-page__footer">
         <a href={ANALYZER_CTA_HREF}>&larr; Back to PlanReader</a>
+        {" · "}
+        <a href={WALSTACK_LABS_LANDING_URL} data-testid="walstack-labs-byline">{WALSTACK_LABS_BYLINE}</a>
       </footer>
     </div>
   )

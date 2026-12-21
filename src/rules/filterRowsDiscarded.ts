@@ -29,6 +29,7 @@
 // own authoritative figure regardless of the tree's shape. Only the
 // fallback (never the native path) gets the "this is computed, not
 // reported" disclosure sentence.
+import { inclusiveTimeMs } from "../parsers/executionTotals"
 import type { PlanNode } from "../parsers/normalize"
 import { formatNumber } from "./format"
 import { isNativeInputRows } from "./inputRowsDetail"
@@ -83,7 +84,11 @@ export const filterRowsDiscarded: Rule = (node) => {
   const returned = node.actualRows
   if (returned === undefined || !Number.isFinite(returned) || returned < 0) return []
 
-  const loopMultiplier = node.loops !== undefined && node.loops > 1 ? node.loops : 1
+  // Story 36.2: only Postgres reports these per loop. SQL Server's
+  // ActualRowsRead/ActualRows are already totals over every execution and
+  // thread — multiplying them by loops reported 1,990,000 rows removed from
+  // a 200,000-row table in a real captured plan.
+  const loopMultiplier = node.engine === "postgres" && node.loops !== undefined && node.loops > 1 ? node.loops : 1
   const totalRemoved = rowsRemoved * loopMultiplier
   if (totalRemoved < MIN_REMOVED_THRESHOLD) return []
 
@@ -93,13 +98,14 @@ export const filterRowsDiscarded: Rule = (node) => {
   // (estimate-only plans have none — volume/ratio alone still judge those;
   // Snowflake's derived case never has actualTimeMs at all, so it's judged
   // on volume/ratio alone too, same as an estimate-only plan).
-  if (node.actualTimeMs !== undefined && node.actualTimeMs * loopMultiplier < MIN_TIME_MS_FLOOR) return []
+  const nodeTimeMs = inclusiveTimeMs(node)
+  if (nodeTimeMs !== undefined && nodeTimeMs < MIN_TIME_MS_FLOOR) return []
 
   const ratio = rowsRemoved / (rowsRemoved + returned)
   if (ratio < SELECTIVITY_RATIO_WARNING) return []
 
   const severity = ratio >= SELECTIVITY_RATIO_CRITICAL ? "critical" : "warning"
-  const percentText = `${(ratio * 100).toFixed(ratio >= 0.999 ? 1 : 0)}%`
+  const percentText = `${(ratio * 100).toFixed(ratio >= 0.99 && ratio < 1 ? 1 : 0)}%`
   const loopNote = loopMultiplier > 1 ? ` across ${formatNumber(loopMultiplier)} loop executions` : ""
   const derivedNote = isDerived
     ? ` Snowflake doesn't report a "rows removed by filter" statistic directly — this figure is computed from the ` +

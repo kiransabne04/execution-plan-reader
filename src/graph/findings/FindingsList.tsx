@@ -106,7 +106,7 @@ export function FindingsList({ summary, engine, sources, activeStatementIndex, o
         </div>
       )}
 
-      {summary && engine && <FindingsHandoff key={engine} engine={engine} hasFindings={allFindings.length > 0} />}
+      {summary && engine && <FindingsHandoff key={engine} engine={engine} hasFindings={allFindings.length > 0} ruleIds={allFindings.map((f) => f.warning.ruleId)} />}
 
       <div className="findings-list__header">
         <h2 className="findings-list__title">

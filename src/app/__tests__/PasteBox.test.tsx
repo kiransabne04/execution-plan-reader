@@ -131,4 +131,11 @@ describe("PasteBox — sample plans (spec §6 `1d`)", () => {
     fireEvent.click(screen.getAllByTestId("sample-plan-button")[0])
     await waitFor(() => expect(screen.getByTestId("paste-textarea")).not.toHaveValue(""))
   })
+
+  // Episode 36, Story 36.1 — never let a hand-written plan pass as evidence.
+  it("labels each sample as a real capture or an illustration", () => {
+    renderPasteBox()
+    const labels = screen.getAllByTestId("sample-plan-provenance").map((el) => el.textContent)
+    expect(labels).toEqual(["Real capture, PostgreSQL 17", "Real capture, SQL Server 2022", "Illustrative, hand-written"])
+  })
 })

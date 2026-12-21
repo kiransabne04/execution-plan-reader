@@ -35,6 +35,7 @@ test("a URL opened from a copied share link carries a noindex/nofollow meta tag;
   await expect(page.getByTestId("plan-result")).toBeVisible()
 
   await page.getByRole("button", { name: /copy shareable link/i }).click()
+  await page.getByTestId("share-link-confirm-copy").click()
   const copiedUrl = await page.evaluate(() => navigator.clipboard.readText())
   expect(copiedUrl).toContain("#plan=")
 

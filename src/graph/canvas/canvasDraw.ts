@@ -23,6 +23,7 @@
 // illegibly-small text. `drawCollapsedGroupNode`'s "N hidden" label
 // follows the same rule.
 
+import { inclusiveTimeMs, totalActualRows } from "../../parsers/executionTotals"
 import type { PlanGraphEdge, PlanGraphNode } from "../buildGraphElements"
 import { computeHandleOffsetPercent, formatHiddenNodeCountText } from "../buildGraphElements"
 import type { OperatorIconKey } from "../operatorIcons"
@@ -135,10 +136,13 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
 function formatMeta(node: PlanGraphNode): string {
   if (node.data.kind !== "plan") return ""
   const planNode = node.data.planNode
-  const rows = planNode.actualRows ?? planNode.estimatedRows
-  const time = planNode.actualTimeMs
+  // Story 36.2: rows and time across every loop/thread, matching the
+  // card's self-time % and loop badge (a 1,000-loop inner scan used to read
+  // "7 rows · 0.0ms" beside "44%").
+  const rows = totalActualRows(planNode) ?? planNode.estimatedRows
+  const time = inclusiveTimeMs(planNode)
   const parts: string[] = []
-  if (rows !== undefined) parts.push(`${rows.toLocaleString("en-US")} rows`)
+  if (rows !== undefined) parts.push(`${Math.round(rows).toLocaleString("en-US")} rows`)
   if (time !== undefined) parts.push(`${time.toFixed(1)}ms`)
   return parts.join(" · ")
 }

@@ -70,7 +70,7 @@ export const HOW_TO_GENERATE_TSQL_LABEL = "Or via T-SQL, for a text/XML capture:
 export const HOW_TO_GENERATE_TSQL_COMMAND = "SET STATISTICS XML ON;"
 
 export const TRY_SAMPLE_HEADING = "Try a sample plan"
-export const TRY_SAMPLE_BODY = "No plan handy? Load a real SQL Server sample and see PlanReader work immediately — no paste required."
+export const TRY_SAMPLE_BODY = "No plan handy? Load a real, captured SQL Server plan and see PlanReader work immediately — no paste required."
 export const TRY_SAMPLE_CTA_TEXT = "Try a sample SQL Server plan"
 export const TRY_SAMPLE_CTA_HREF = "/#sample-plans"
 

@@ -10,6 +10,7 @@
 // (auto_explain) work the same as space-indented psql output.
 
 import { PlanParseError, type PlanNode, type PlanNodeRole } from "../normalize"
+import { annotateExecutionTotals } from "../executionTotals"
 import { cleanup } from "./cleanup"
 import { derivePostgresExtendedFields } from "./extendedFields"
 import { mapPostgresOperatorType } from "./operatorMap"
@@ -62,6 +63,11 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
   const counter = { next: 0 }
   let root: PlanNode | null = null
   let pendingSubplanMarker: { role: PlanNodeRole; text: string } | undefined
+  // Episode 36, Story 36.2 — VERBOSE output prints each worker's own detail
+  // lines indented under its "Worker N:  actual time=…" line. They belong
+  // to that worker, never to the node (they used to overwrite the leader's
+  // Sort Method/Disk figure with the last worker's).
+  let workerScope: { owner: PlanNode; indent: number; workerNumber: number } | undefined
 
   for (let i = 0; i < planLines.length; i++) {
     const line = planLines[i]
@@ -69,6 +75,7 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
 
     const arrowMatch = line.match(ARROW_LINE_RE)
     if (arrowMatch) {
+      workerScope = undefined
       const indent = arrowMatch[1].length
       const content = arrowMatch[2]
       assertNotTruncated(content, lineNumber)
@@ -113,7 +120,13 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
     }
 
     const owner = ownerForDetailIndent(stack, indent) ?? root
-    applyDetailLine(owner, text)
+    if (workerScope && (workerScope.owner !== owner || indent <= workerScope.indent)) workerScope = undefined
+    if (workerScope) {
+      applyWorkerDetail(owner, workerScope.workerNumber, text)
+      continue
+    }
+    const workerNumber = applyDetailLine(owner, text)
+    if (workerNumber !== undefined) workerScope = { owner, indent, workerNumber }
   }
 
   if (!root) {
@@ -140,7 +153,7 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
   root.planningTimeMs = parseMsValue(root.attributes["Planning Time"])
   root.executionTimeMs = parseMsValue(root.attributes["Execution Time"])
 
-  return root
+  return annotateExecutionTotals(root)
 }
 
 /** `"0.123 ms"` (the TEXT format's own raw-attribute string, unit and all)
@@ -204,21 +217,88 @@ const WAL_LINE_RE = /^WAL:\s*(.+)$/
 // attribute shape (`"Workers"`, keyed like the JSON format's own field
 // names) `extendedFields.ts`'s `derivePerWorker` already parses, so that
 // one function serves both parser formats rather than a second copy here.
-const WORKER_LINE_RE = /^Worker (\d+):\s+actual time=([\d.,]+)\.\.([\d.,]+)\s+rows=(\d+)\s+loops=(\d+)\s*$/
+// PostgreSQL 18 prints actual rows with two decimals ("rows=6.67"), here
+// and in node headers: a per-loop average, no longer rounded to an integer.
+const WORKER_LINE_RE = /^Worker (\d+):\s+actual time=([\d.,]+)\.\.([\d.,]+)\s+rows=([\d.,]+)\s+loops=(\d+)\s*$/
+// Episode 36, Story 36.2 — a worker's own detail on the same line, as
+// non-VERBOSE output prints it: "Worker 0:  Sort Method: external merge
+// Disk: 3112kB", "Worker 1:  Batches: 17  Memory Usage: 2065kB  Disk
+// Usage: 30760kB". Verified against real PostgreSQL 17 output
+// (src/fixtures/postgres/captured-parallel-*.txt).
+const WORKER_INLINE_RE = /^Worker (\d+):\s+(.+)$/
+// Hash aggregate (PostgreSQL 13+): "Planned Partitions: 16  Batches: 17
+// Memory Usage: 2065kB  Disk Usage: 30872kB"; Planned Partitions and Disk
+// Usage are absent when it never spilled. JSON keys: "Planned Partitions",
+// "HashAgg Batches", "Peak Memory Usage", "Disk Usage".
+const HASHAGG_RE = /^(?:Planned Partitions:\s*(\d+)\s+)?Batches:\s*(\d+)\s+Memory Usage:\s*(\d+)kB(?:\s+Disk Usage:\s*(\d+)kB)?\s*$/
 
-function applyDetailLine(owner: PlanNode, text: string): void {
+/** One entry per worker in the JSON-format `Workers` shape, merged by
+ * Worker Number (VERBOSE prints a worker's time and its sort on separate
+ * lines). */
+function upsertWorker(owner: PlanNode, workerNumber: number, fields: Record<string, string | number | undefined>): void {
+  const existingRaw = owner.attributes["Workers"]
+  const existing = typeof existingRaw === "string" ? (JSON.parse(existingRaw) as Record<string, unknown>[]) : []
+  let entry = existing.find((w) => w["Worker Number"] === workerNumber)
+  if (!entry) {
+    entry = { "Worker Number": workerNumber }
+    existing.push(entry)
+  }
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined) entry[k] = v
+  owner.attributes["Workers"] = JSON.stringify(existing)
+}
+
+/** A detail line that belongs to one worker. Only the figures PlanReader
+ * sums across processes are kept; anything else (a worker's Buffers line)
+ * is dropped rather than written over the node's own value. */
+function applyWorkerDetail(owner: PlanNode, workerNumber: number, text: string): void {
+  const sortMatch = text.match(SORT_METHOD_RE)
+  if (sortMatch) {
+    const [, method, spaceType, spaceUsedKb] = sortMatch
+    upsertWorker(owner, workerNumber, { "Sort Method": method.trim(), "Sort Space Type": spaceType, "Sort Space Used": Number(spaceUsedKb) })
+    return
+  }
+  const hashAggMatch = text.match(HASHAGG_RE)
+  if (hashAggMatch) {
+    const [, , batches, memoryKb, diskKb] = hashAggMatch
+    upsertWorker(owner, workerNumber, {
+      "HashAgg Batches": Number(batches),
+      "Peak Memory Usage": Number(memoryKb),
+      "Disk Usage": diskKb !== undefined ? Number(diskKb) : undefined,
+    })
+  }
+}
+
+/** Applies one detail line to its node. Returns the worker number when the
+ * line opens a VERBOSE per-worker block, so the caller can route the
+ * worker's indented lines to it. */
+function applyDetailLine(owner: PlanNode, text: string): number | undefined {
   const workerMatch = text.match(WORKER_LINE_RE)
   if (workerMatch) {
-    const [, workerNumber, , totalTime, rows] = workerMatch
-    const existingRaw = owner.attributes["Workers"]
-    const existing: unknown[] = typeof existingRaw === "string" ? (JSON.parse(existingRaw) as unknown[]) : []
-    existing.push({
-      "Worker Number": Number(workerNumber),
+    const [, workerNumber, , totalTime, rows, loops] = workerMatch
+    upsertWorker(owner, Number(workerNumber), {
       "Actual Total Time": parseLocaleNumber(totalTime),
       "Actual Rows": parseLocaleNumber(rows),
+      // Kept so a worker's repeated executions (inner side of a nested
+      // loop) are not mistaken for extra participating processes.
+      "Actual Loops": Number(loops),
     })
-    owner.attributes["Workers"] = JSON.stringify(existing)
-    return
+    return Number(workerNumber)
+  }
+
+  const inlineWorker = text.match(WORKER_INLINE_RE)
+  if (inlineWorker) {
+    applyWorkerDetail(owner, Number(inlineWorker[1]), inlineWorker[2])
+    return undefined
+  }
+
+  const hashAggMatch = text.match(HASHAGG_RE)
+  if (hashAggMatch) {
+    const [, plannedPartitions, batches, memoryKb, diskKb] = hashAggMatch
+    if (plannedPartitions !== undefined) owner.attributes["Planned Partitions"] = plannedPartitions
+    owner.attributes["HashAgg Batches"] = batches
+    owner.attributes["Peak Memory Usage"] = memoryKb
+    if (diskKb !== undefined) owner.attributes["Disk Usage"] = diskKb
+    return undefined
   }
 
   const sortMatch = text.match(SORT_METHOD_RE)
@@ -275,13 +355,20 @@ function makeNode(header: ParsedHeader, counter: { next: number }, role: PlanNod
   }
 }
 
+const PARTIAL_AGGREGATE_RE = /^(?:Partial|Finalize)\s+(?=\w*Aggregate$)/
+
 function parseNodeHeader(content: string): ParsedHeader {
   const costIdx = content.indexOf("(cost=")
   const labelPart = (costIdx === -1 ? content : content.slice(0, costIdx)).trim()
   const rest = costIdx === -1 ? "" : content.slice(costIdx)
 
   const { rawOperatorLabel, attributes } = parseLabel(labelPart)
-  const operatorType = mapPostgresOperatorType(rawOperatorLabel)
+  // Episode 36, Story 36.2 — parallel aggregates print as "Partial
+  // HashAggregate" / "Finalize GroupAggregate" in TEXT; JSON reports the
+  // same node as Node Type "Aggregate" plus "Partial Mode". Map on the base
+  // label (keeping the full label for display), so a pasted text plan's
+  // parallel aggregates are not "unknown" operators.
+  const operatorType = mapPostgresOperatorType(rawOperatorLabel.replace(PARTIAL_AGGREGATE_RE, ""))
 
   let estimatedRows: number | undefined
   let estimatedCost: number | undefined
@@ -298,7 +385,9 @@ function parseNodeHeader(content: string): ParsedHeader {
     attributes["Plan Width"] = costMatch[4]
   }
 
-  const actualMatch = rest.match(/\(actual time=([\d.,]+)\.\.([\d.,]+)\s+rows=(\d+)\s+loops=(\d+)\)/)
+  // Episode 36, Story 36.2 — PostgreSQL 18 prints "rows=3000.00"; the old
+  // integer-only pattern dropped every actual figure from an 18 text plan.
+  const actualMatch = rest.match(/\(actual time=([\d.,]+)\.\.([\d.,]+)\s+rows=([\d.,]+)\s+loops=(\d+)\)/)
   if (actualMatch) {
     const actualStartup = parseLocaleNumber(actualMatch[1])
     actualTimeMs = parseLocaleNumber(actualMatch[2])
@@ -395,6 +484,9 @@ function parseLabel(rawLabel: string): ParsedLabel {
     attributes["Parallel Aware"] = "true"
     label = parallelMatch[1]
   }
+
+  const partialAgg = label.match(/^(Partial|Finalize)\s+\w*Aggregate$/)
+  if (partialAgg) attributes["Partial Mode"] = partialAgg[1]
 
   const scan = parseScanLabel(label)
   if (scan) return { rawOperatorLabel: scan.rawOperatorLabel, attributes: { ...attributes, ...scan.attributes } }

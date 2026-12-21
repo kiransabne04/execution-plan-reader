@@ -100,4 +100,13 @@ describe("explodingJoin", () => {
       expect(longText).toContain("at most 100 rows")
     })
   })
+
+  // Episode 36, Story 36.2 — Postgres reports a nested loop's inner side per
+  // loop. 1,000 outer rows x 20 matches each is an ordinary 1:N join.
+  it("does NOT fire on a 1:N Postgres nested loop whose inner side is reported per loop", () => {
+    const outer = makeNode({ actualRows: 1000, loops: 1, actualTotalRows: 1000 })
+    const inner = makeNode({ operatorType: "index_scan", actualRows: 20, loops: 1000, actualTotalRows: 20_000 })
+    const join = makeNode({ operatorType: "nested_loop_join", actualRows: 20_000, loops: 1, actualTotalRows: 20_000, children: [outer, inner] })
+    expect(explodingJoin(join, makeContext(join))).toEqual([])
+  })
 })

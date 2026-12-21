@@ -20,10 +20,11 @@ import type { Edge, Node, SmoothStepPathOptions } from "@xyflow/react"
 import dagre from "@dagrejs/dagre"
 import type { PlanNode, Warning } from "../parsers/normalize"
 import { relationIdentity, indexIdentity } from "../parsers/relationIdentity"
-import { computeMismatchFactor } from "../rules/badRowEstimate"
+import { computeNodeMismatchFactor } from "../rules/badRowEstimate"
 import { formatBytesCompact } from "../rules/format"
 import type { NodeMatchStatus } from "../comparison/matchNodes"
 import type { PlanContext } from "../rules/types"
+import { selfTimeMs, totalActualRows } from "../parsers/executionTotals"
 import { buildEdgeWidthScale, buildMetricScale, pickMetricValue, type MetricKey } from "./encoding"
 import { worstSeverity } from "./nodeSeverity"
 import { operatorIconKey, type OperatorIconKey } from "./operatorIcons"
@@ -218,10 +219,12 @@ function edgeId(sourceId: string, targetId: string): string {
  * color" already names (the Depesz-style highlighting convention),
  * applied a second place. `undefined` when this node's own time isn't
  * known at all — an honest gap, not a fabricated 0. */
+//
+// Story 36.2: delegates to `selfTimeMs` (`executionTotals.ts`), which
+// accounts for Postgres loops and parallel processes and SQL Server thread
+// concurrency and batch mode. The old raw subtraction ignored all four.
 function exclusiveTimeMs(node: PlanNode): number | undefined {
-  if (node.actualTimeMs === undefined) return undefined
-  const childrenTotal = node.children.reduce((sum, child) => sum + (child.actualTimeMs ?? 0), 0)
-  return Math.max(0, node.actualTimeMs - childrenTotal)
+  return selfTimeMs(node)
 }
 
 /** Design review (reference mock) — see `exclusiveTimeMs`'s own doc
@@ -343,7 +346,7 @@ export function buildGraphElements(root: PlanNode, options: BuildGraphElementsOp
       placed.add(node.id)
       const value = pickMetricValue(node, metric)
       const { width, height } = metricScale.sizeFor(value)
-      const mismatchFactorResult = computeMismatchFactor(node.estimatedRows, node.actualRows)
+      const mismatchFactorResult = computeNodeMismatchFactor(node)
       nodes.push({
         id: node.id,
         type: "planNode",
@@ -363,7 +366,10 @@ export function buildGraphElements(root: PlanNode, options: BuildGraphElementsOp
           // when this node's mismatch is actually bad enough to have
           // fired the rule, never for an unrelated node whose ratio
           // happens to be computable but unremarkable.
-          mismatchFactor: mismatchFactorResult?.isBad ? mismatchFactorResult.factor : undefined,
+          mismatchFactor:
+            mismatchFactorResult?.isBad && node.warnings.some((w) => w.ruleId === "bad-row-estimate")
+              ? mismatchFactorResult.factor
+              : undefined,
           spillBadgeText: spillBadgeTextFor(node),
           loopCount: node.loops !== undefined && node.loops > 1 ? node.loops : undefined,
           comparisonOverlay: comparisonOverlays?.get(node.id),
@@ -378,7 +384,7 @@ export function buildGraphElements(root: PlanNode, options: BuildGraphElementsOp
     }
 
     if (parentId !== null) {
-      const rows = Math.max(0, node.actualRows ?? node.estimatedRows ?? 0)
+      const rows = Math.max(0, totalActualRows(node) ?? node.estimatedRows ?? 0)
       const strokeWidth = edgeScale.widthFor(rows)
       // Reversed from the pre-Story-18.4 direction: source = THIS node
       // (child, bottom), target = its parent (top) — see this file's own

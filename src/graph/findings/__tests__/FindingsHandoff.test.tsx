@@ -19,6 +19,18 @@ describe("FindingsHandoff", () => {
     expect(within(card).getByRole("link").getAttribute("href")).not.toContain("private-plan-content")
   })
 
+  // Episode 36, Story 36.6
+  it("offers the snapshot review for a plan with a relevant PostgreSQL finding, never forwarding the fragment", () => {
+    window.history.replaceState(null, "", "/#private-plan-content")
+    render(<FindingsHandoff engine="postgres" hasFindings ruleIds={["temp-io", "seq-scan-on-large-table"]} />)
+    const card = screen.getByTestId("findings-handoff")
+    expect(card).toHaveTextContent(/work_mem/)
+    const link = within(card).getByRole("link")
+    expect(link).toHaveTextContent("Get a free PostgreSQL snapshot review")
+    expect(link.getAttribute("href")).toContain("utm_content=memory")
+    expect(link.getAttribute("href")).not.toContain("private-plan-content")
+  })
+
   it("explains that a clean PostgreSQL plan does not rule out a production problem", () => {
     render(<FindingsHandoff engine="postgres" hasFindings={false} />)
     expect(screen.getByTestId("findings-handoff")).toHaveTextContent(/clean plan does not rule out a production problem/)

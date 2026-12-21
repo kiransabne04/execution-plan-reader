@@ -7,11 +7,12 @@
 // the same underlying number) — never a second, different metric that
 // could rank a node differently than its own contribution percentage says.
 
+import { inclusiveTimeMs } from "../../parsers/executionTotals"
 import type { PlanNode } from "../../parsers/normalize"
 import type { PlanContext } from "../../rules/types"
 
 function comparableValue(node: PlanNode): number | undefined {
-  const value = node.actualTimeMs ?? node.estimatedCost
+  const value = inclusiveTimeMs(node) ?? node.estimatedCost
   return value !== undefined && Number.isFinite(value) ? value : undefined
 }
 

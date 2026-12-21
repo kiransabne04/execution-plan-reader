@@ -42,7 +42,8 @@ export interface WarningsSectionProps {
  * this node's engine. A separate plan-wide handoff follows the summary. */
 function WarningsSectionInner({ warnings, expertMode, engine }: WarningsSectionProps) {
   if (warnings.length === 0) return null
-  const callout = getFunnelCallout(engine)
+  // Story 36.6: finding-aware (PostgreSQL snapshot review when relevant).
+  const callout = getFunnelCallout(engine, warnings.map((w) => w.ruleId))
 
   return (
     <section className="detail-panel__section" data-testid="warnings-section">

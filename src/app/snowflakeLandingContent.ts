@@ -71,7 +71,7 @@ export const HOW_TO_GENERATE_LABEL = "Using the query's own ID:"
 export const HOW_TO_GENERATE_COMMAND = "SELECT * FROM TABLE(GET_QUERY_OPERATOR_STATS('<query_id>'));"
 
 export const TRY_SAMPLE_HEADING = "Try a sample plan"
-export const TRY_SAMPLE_BODY = "No plan handy? Load a real Snowflake sample and see PlanReader work immediately — no paste required."
+export const TRY_SAMPLE_BODY = "No plan handy? Load an illustrative Snowflake sample and see PlanReader work immediately — no paste required."
 export const TRY_SAMPLE_CTA_TEXT = "Try a sample Snowflake plan"
 export const TRY_SAMPLE_CTA_HREF = "/#sample-plans"
 

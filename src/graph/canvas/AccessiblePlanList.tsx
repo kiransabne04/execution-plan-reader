@@ -10,7 +10,7 @@
 // doesn't claim a richer arrow-key/search scheme neither mode has built yet.
 
 import type { PlanNode } from "../../parsers/normalize"
-import { computeMismatchFactor } from "../../rules/badRowEstimate"
+import { computeNodeMismatchFactor } from "../../rules/badRowEstimate"
 import { countDescendants, formatHiddenNodeCountText, buildSubtitle, spillBadgeTextFor, type ComparisonOverlay } from "../buildGraphElements"
 import { SEVERITY_LABEL, worstSeverity } from "../nodeSeverity"
 import { OPERATOR_ICON_COMPONENT, operatorIconKey } from "../operatorIcons"
@@ -62,11 +62,11 @@ function formatMeta(node: PlanNode): string {
  * matching the mockup's own Seq Scan row, which shows a bare "warning"
  * pill precisely because it had nothing more specific to say. */
 function badgeTextFor(node: PlanNode): string | undefined {
-  const mismatch = computeMismatchFactor(node.estimatedRows, node.actualRows)
+  const mismatch = computeNodeMismatchFactor(node)
   // Same "est. mismatch" wording as canvasDraw.ts's own MISMATCH_BADGE_TEXT
   // constant, factor suffix omitted for the same near-infinite-ratio case
   // that has no clean number to show (this rule's own `factor: undefined`).
-  if (mismatch?.isBad) return mismatch.factor !== undefined ? `est. mismatch ${mismatch.factor}×` : "est. mismatch"
+  if (mismatch?.isBad && node.warnings.some((w) => w.ruleId === "bad-row-estimate")) return mismatch.factor !== undefined ? `est. mismatch ${mismatch.factor}×` : "est. mismatch"
   const spill = spillBadgeTextFor(node)
   if (spill) return spill
   if (node.loops !== undefined && node.loops > 1) return `×${node.loops.toLocaleString("en-US")}`

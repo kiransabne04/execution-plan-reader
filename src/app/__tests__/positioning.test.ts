@@ -65,6 +65,8 @@ describe("Episode 8 positioning: index.html matches the brief exactly", () => {
         "Client-side, privacy-preserving parsing",
       ],
       creator: { "@type": "Person", "@id": "https://walstack.io/#kiran", name: "Kiran Sabne", url: "https://walstack.io/about" },
+      // Episode 36, Story 36.3 — product brand; publisher stays the practice entity walstack.io itself declares.
+      brand: { "@type": "Brand", name: "WalStack Labs" },
       publisher: { "@type": "Organization", "@id": "https://walstack.io/#practice", name: "WalStack", url: "https://walstack.io" },
     })
     const forbiddenKeys = ["aggregateRating", "review", "ratingValue", "interactionCount", "userInteractionCount"]

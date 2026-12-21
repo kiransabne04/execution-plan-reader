@@ -58,11 +58,21 @@ describe("buildGraphElements", () => {
   // Design mockup review (post-Episode-18): spec §3's badge table names
   // "mismatch factor" explicitly.
   it("sets mismatchFactor from the node's own estimated/actual rows, reusing badRowEstimate.ts's own ratio math", () => {
-    const node = makeNode({ id: "a", estimatedRows: 12_400, actualRows: 1_182_904 })
+    const warning = { ruleId: "bad-row-estimate", severity: "warning" as const, shortText: "", longText: "" }
+    const node = makeNode({ id: "a", estimatedRows: 12_400, actualRows: 1_182_904, warnings: [warning] })
     const root = makeNode({ id: "root", children: [node] })
     const { nodes } = buildGraphElements(root)
     const found = nodes.find((n) => n.id === "a")!
     expect(found.data.kind === "plan" && found.data.mismatchFactor).toBe(95)
+  })
+
+  // Story 36.2: the rule can decline a computable mismatch (e.g. a Postgres
+  // node under a Limit); the badge must agree with the rule, not re-decide.
+  it("leaves mismatchFactor undefined when bad-row-estimate did not fire on the node", () => {
+    const node = makeNode({ id: "a", estimatedRows: 12_400, actualRows: 1_182_904 })
+    const root = makeNode({ id: "root", children: [node] })
+    const found = buildGraphElements(root).nodes.find((n) => n.id === "a")!
+    expect(found.data.kind === "plan" && found.data.mismatchFactor).toBeUndefined()
   })
 
   it("leaves mismatchFactor undefined for a close, unremarkable estimate — the number isn't fabricated when it's not a real mismatch", () => {

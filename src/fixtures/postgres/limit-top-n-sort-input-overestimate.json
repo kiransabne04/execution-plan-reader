@@ -1,0 +1,59 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Limit",
+      "Parallel Aware": false,
+      "Startup Cost": 0.0,
+      "Total Cost": 100.0,
+      "Plan Rows": 10,
+      "Plan Width": 8,
+      "Actual Startup Time": 0.1,
+      "Actual Total Time": 50,
+      "Actual Rows": 10,
+      "Actual Loops": 1,
+      "Plans": [
+        {
+          "Node Type": "Sort",
+          "Parallel Aware": false,
+          "Startup Cost": 0.0,
+          "Total Cost": 100.0,
+          "Plan Rows": 96820,
+          "Plan Width": 8,
+          "Actual Startup Time": 0.1,
+          "Actual Total Time": 49,
+          "Actual Rows": 10,
+          "Actual Loops": 1,
+          "Parent Relationship": "Outer",
+          "Sort Key": [
+            "e.ts DESC"
+          ],
+          "Sort Method": "top-N heapsort",
+          "Sort Space Used": 26,
+          "Sort Space Type": "Memory",
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parallel Aware": false,
+              "Startup Cost": 0.0,
+              "Total Cost": 100.0,
+              "Plan Rows": 96820,
+              "Plan Width": 8,
+              "Actual Startup Time": 0.1,
+              "Actual Total Time": 45,
+              "Actual Rows": 300,
+              "Actual Loops": 1,
+              "Parent Relationship": "Outer",
+              "Relation Name": "events",
+              "Alias": "e",
+              "Filter": "(e.kind = 3)",
+              "Rows Removed by Filter": 499700
+            }
+          ]
+        }
+      ]
+    },
+    "Planning Time": 0.2,
+    "Triggers": [],
+    "Execution Time": 100.0
+  }
+]

@@ -1,0 +1,24 @@
+Finalize HashAggregate  (cost=151258.06..157945.56 rows=200000 width=20) (actual time=240.025..288.825 rows=200000 loops=1)
+  Group Key: customer_id
+  Planned Partitions: 16  Batches: 17  Memory Usage: 2065kB  Disk Usage: 31272kB
+  Buffers: shared hit=544 read=14162, temp read=9312 written=23644
+  ->  Gather  (cost=72997.65..121508.06 rows=400000 width=20) (actual time=110.420..182.721 rows=591072 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=544 read=14162, temp read=6341 written=17386
+        ->  Partial HashAggregate  (cost=71997.65..80508.06 rows=200000 width=20) (actual time=105.016..155.436 rows=197024 loops=3)
+              Group Key: customer_id
+              Planned Partitions: 16  Batches: 17  Memory Usage: 2065kB  Disk Usage: 30872kB
+              Buffers: shared hit=544 read=14162, temp read=6341 written=17386
+              Worker 0:  Batches: 17  Memory Usage: 2065kB  Disk Usage: 30752kB
+              Worker 1:  Batches: 17  Memory Usage: 2065kB  Disk Usage: 30760kB
+              ->  Parallel Seq Scan on orders  (cost=0.00..23039.33 rows=833333 width=8) (actual time=0.027..26.073 rows=666667 loops=3)
+                    Buffers: shared hit=544 read=14162
+Planning:
+  Buffers: shared hit=151
+Planning Time: 0.262 ms
+JIT:
+  Functions: 37
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 1.019 ms (Deform 0.390 ms), Inlining 0.000 ms, Optimization 0.808 ms, Emission 13.027 ms, Total 14.855 ms
+Execution Time: 306.255 ms

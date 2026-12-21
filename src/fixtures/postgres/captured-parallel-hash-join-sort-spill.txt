@@ -1,0 +1,42 @@
+Limit  (cost=143925.12..143925.17 rows=20 width=12) (actual time=225.000..229.298 rows=20 loops=1)
+  Buffers: shared hit=7754 read=19990, temp read=12817 written=13189
+  ->  Sort  (cost=143925.12..144409.24 rows=193645 width=12) (actual time=220.355..224.652 rows=20 loops=1)
+        Sort Key: (sum(i.quantity)) DESC
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=7754 read=19990, temp read=12817 written=13189
+        ->  Finalize GroupAggregate  (cost=86619.20..138772.30 rows=193645 width=12) (actual time=183.219..221.728 rows=69302 loops=1)
+              Group Key: o.customer_id
+              Buffers: shared hit=7751 read=19990, temp read=12817 written=13189
+              ->  Gather Merge  (cost=86619.20..134899.40 rows=387290 width=12) (actual time=183.209..212.838 rows=133300 loops=1)
+                    Workers Planned: 2
+                    Workers Launched: 2
+                    Buffers: shared hit=7751 read=19990, temp read=12817 written=13189
+                    ->  Partial GroupAggregate  (cost=85619.18..89196.50 rows=193645 width=12) (actual time=175.041..192.410 rows=44433 loops=3)
+                          Group Key: o.customer_id
+                          Buffers: shared hit=7751 read=19990, temp read=12817 written=13189
+                          ->  Sort  (cost=85619.18..86166.14 rows=218783 width=8) (actual time=175.024..181.949 rows=175027 loops=3)
+                                Sort Key: o.customer_id
+                                Sort Method: external merge  Disk: 3104kB
+                                Buffers: shared hit=7751 read=19990, temp read=12817 written=13189
+                                Worker 0:  Sort Method: external merge  Disk: 3112kB
+                                Worker 1:  Sort Method: external merge  Disk: 3096kB
+                                ->  Parallel Hash Join  (cost=29348.32..60229.07 rows=218783 width=8) (actual time=118.196..152.067 rows=175027 loops=3)
+                                      Hash Cond: (i.order_id = o.id)
+                                      Buffers: shared hit=7639 read=19990, temp read=10492 written=10840
+                                      ->  Parallel Seq Scan on order_items i  (cost=0.00..20399.00 rows=750000 width=12) (actual time=0.029..28.405 rows=600000 loops=3)
+                                            Buffers: shared hit=7263 read=5636
+                                      ->  Parallel Hash  (cost=25122.67..25122.67 rows=243092 width=12) (actual time=44.877..44.877 rows=194474 loops=3)
+                                            Buckets: 65536  Batches: 32  Memory Usage: 1440kB
+                                            Buffers: shared hit=352 read=14354, temp written=2684
+                                            ->  Parallel Seq Scan on orders o  (cost=0.00..25122.67 rows=243092 width=12) (actual time=2.347..28.373 rows=194474 loops=3)
+                                                  Filter: (created_at >= '2025-06-01'::date)
+                                                  Rows Removed by Filter: 472193
+                                                  Buffers: shared hit=352 read=14354
+Planning:
+  Buffers: shared hit=237
+Planning Time: 1.036 ms
+JIT:
+  Functions: 55
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.968 ms (Deform 0.392 ms), Inlining 0.000 ms, Optimization 0.504 ms, Emission 11.040 ms, Total 12.513 ms
+Execution Time: 254.402 ms

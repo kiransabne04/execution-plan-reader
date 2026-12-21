@@ -127,7 +127,7 @@ function buffersSection(node: PlanNode): StatSection | undefined {
     rows.push({ label: "Shared dirtied / written", value: `${formatNumber(io.bufferDirtied ?? 0)} / ${formatNumber(io.bufferWritten ?? 0)}` })
   }
   if (io.tempReadBlocks !== undefined || io.tempWrittenBlocks !== undefined) {
-    rows.push({ label: "Temp read / written", value: `${formatNumber(io.tempReadBlocks ?? 0)} / ${formatNumber(io.tempWrittenBlocks ?? 0)}` })
+    rows.push({ label: "Temp blocks read / written (cumulative I/O)", value: `${formatNumber(io.tempReadBlocks ?? 0)} / ${formatNumber(io.tempWrittenBlocks ?? 0)}` })
   }
   if (io.ioReadTimeMs !== undefined || io.ioWriteTimeMs !== undefined) {
     rows.push({ label: "I/O read / write time", value: `${formatMs(io.ioReadTimeMs ?? 0)} / ${formatMs(io.ioWriteTimeMs ?? 0)}` })
@@ -182,7 +182,14 @@ function operatorInternalsSection(node: PlanNode): StatSection | undefined {
         isWarning: original !== undefined && node.hash.batches !== original,
       })
     }
-    if (node.hash.peakMemoryKb !== undefined) rows.push({ label: "Peak memory", value: `${formatNumber(node.hash.peakMemoryKb)} kB` })
+    if (node.hash.peakMemoryKb !== undefined) {
+      // Story 36.2: in a parallel plan PostgreSQL reports the largest single
+      // process's peak, not a total — say so rather than imply a total.
+      rows.push({
+        label: node.hash.peakIsLargestProcess ? "Peak memory (largest process)" : "Peak memory",
+        value: `${formatNumber(node.hash.peakMemoryKb)} kB`,
+      })
+    }
     return rows.length > 0 ? { heading: "Hash internals", rows } : undefined
   }
 
@@ -192,9 +199,13 @@ function operatorInternalsSection(node: PlanNode): StatSection | undefined {
     if (node.sort.spaceUsedKb !== undefined) {
       rows.push({
         label: "Sort space",
-        value: `${formatNumber(node.sort.spaceUsedKb)} kB${node.sort.spaceType ? ` (${node.sort.spaceType})` : ""}`,
+        value: `${node.sort.partial ? "at least " : ""}${formatNumber(node.sort.spaceUsedKb)} kB${node.sort.spaceType ? ` (${node.sort.spaceType})` : ""}${sortCoverageText(node.sort)}`,
         isWarning: node.sort.spaceType === "disk",
       })
+    }
+    // Story 36.2: each process's own figure, so the total can be checked.
+    for (const process of node.sort.perProcess ?? []) {
+      rows.push({ label: `· ${process.label}`, value: `${formatNumber(process.kb)} kB${process.type ? ` (${process.type})` : ""}` })
     }
     return rows.length > 0 ? { heading: "Sort internals", rows } : undefined
   }
@@ -248,4 +259,13 @@ export function buildExpertSections(node: PlanNode): StatSection[] {
     parallelismSection(node),
     outputColumnsSection(node),
   ].filter((s): s is StatSection => s !== undefined && ((s.rows?.length ?? 0) > 0 || !!s.freeText))
+}
+
+function sortCoverageText(sort: NonNullable<PlanNode["sort"]>): string {
+  const { processesReported: reported, processesExpected: expected } = sort
+  if (reported === undefined || expected === undefined) return ""
+  if (sort.partial) return `, ${reported} of ${expected} processes reported; sum of per-process peaks`
+  if (reported <= 1) return ""
+  const disk = sort.processesWithDisk !== undefined && sort.processesWithDisk < reported ? `, ${sort.processesWithDisk} on disk` : ""
+  return `, sum of ${reported} processes' peaks${disk}`
 }

@@ -9,6 +9,7 @@
 // still fires as its own finding, since the raw I/O VOLUME is itself a
 // useful, concrete number those other findings don't surface directly.
 
+import { ownIo } from "../parsers/executionTotals"
 import { formatBytesCompact, formatNumber } from "./format"
 import type { Rule } from "./types"
 
@@ -19,8 +20,11 @@ const POSTGRES_BLOCK_SIZE_BYTES = 8_192
 export const MATERIAL_BLOCK_THRESHOLD = 1_000
 
 export const temporaryIo: Rule = (node) => {
-  const readBlocks = node.io?.tempReadBlocks ?? 0
-  const writtenBlocks = node.io?.tempWrittenBlocks ?? 0
+  // Story 36.2: this node's own temp I/O, not the cumulative figure that
+  // also counts every child's (see `ownIo`).
+  const own = ownIo(node)
+  const readBlocks = own.tempReadBlocks ?? 0
+  const writtenBlocks = own.tempWrittenBlocks ?? 0
   const totalBlocks = readBlocks + writtenBlocks
   if (totalBlocks < MATERIAL_BLOCK_THRESHOLD) return []
 

@@ -4,6 +4,7 @@
 // .claude/skills/plan-normalization/SKILL.md before editing.
 
 import { PlanParseError, type PlanNode, type PlanNodeRole } from "../normalize"
+import { annotateExecutionTotals } from "../executionTotals"
 import { cleanup } from "./cleanup"
 import { derivePostgresExtendedFields } from "./extendedFields"
 import { isDuplicateKeyMerge, parseLosslessJson } from "./losslessJsonParse"
@@ -89,7 +90,7 @@ export function parsePostgresJsonPlan(rawInput: string): PlanNode {
     }
   }
 
-  return root
+  return annotateExecutionTotals(root)
 }
 
 function isRawPlan(value: unknown): value is RawPlan {

@@ -194,8 +194,33 @@ export interface DmlInfo {
  * without `EXPLAIN (ANALYZE)` never reports either. */
 export interface SortInfo {
   method?: string
+  /** Episode 36, Story 36.2 — in a parallel plan, the SUM over every
+   * process that reported a figure (leader plus each worker): the
+   * node-level `Sort Space Used` is the leader's alone, each worker's is in
+   * `Workers[]`. When any process went to disk this sums the disk figures
+   * only. Each is that process's own peak, so the sum is an upper bound on
+   * the space in use at one moment. */
   spaceUsedKb?: number
   spaceType?: "memory" | "disk"
+  /** One entry per process that reported, only when there is more than one. */
+  perProcess?: ProcessFigure[]
+  /** Processes that reported a figure / processes that ran the node (set
+   * only inside a parallel section, by `executionTotals.ts`). */
+  processesReported?: number
+  processesExpected?: number
+  /** True when fewer processes reported than ran the node: `spaceUsedKb`
+   * is then a lower bound, and every display says "at least". */
+  partial?: boolean
+  /** Of the processes that reported, how many went to disk (a process that
+   * sorted in memory reported 0 kB of disk). Set only with >1 reporter. */
+  processesWithDisk?: number
+}
+
+/** Episode 36, Story 36.2 — one process's own figure in a parallel plan. */
+export interface ProcessFigure {
+  label: string
+  kb: number
+  type?: "memory" | "disk"
 }
 
 /** Episode 24, Story 24.4 — Postgres-specific, Hash nodes only. `batches`/
@@ -208,7 +233,13 @@ export interface HashInfo {
   buckets?: number
   batches?: number
   originalBatches?: number
+  /** In a parallel plan PostgreSQL reports the LARGEST single process's
+   * peak here, not a total (see `peakIsLargestProcess`). */
   peakMemoryKb?: number
+  /** Episode 36, Story 36.2 — set inside a parallel section, where each
+   * process builds or shares the hash table and the reported peak is the
+   * maximum over processes. */
+  peakIsLargestProcess?: boolean
 }
 
 /** Episode 24, Story 24.10 — Postgres-specific, Memoize nodes only. */
@@ -271,6 +302,16 @@ export interface SpillInfo {
   bytesRemote?: number
   /** Engine-specific free text (e.g. SQL Server's spill level, sort vs. hash spill). */
   detail?: string
+  /** Episode 36, Story 36.2 — Postgres parallel plans: `bytesLocal` is the
+   * sum over the processes that reported (leader + workers) of each one's
+   * peak temporary-file SPACE. It is not temporary-file I/O
+   * (`io.tempWrittenBlocks`), which is cumulative and can be larger. These say how
+   * many did, out of how many ran the node; `partial` marks a lower bound. */
+  processesReported?: number
+  processesExpected?: number
+  partial?: boolean
+  /** Of the processes that reported, how many spilled (others reported 0). */
+  processesWithDisk?: number
 }
 
 /** `partitionsScanned`/`partitionsTotal` are Snowflake-specific — no
@@ -427,6 +468,20 @@ export interface PlanNode {
    * no equivalent "time to first row" figure in this app's current parsers. */
   actualStartupTimeMs?: number
   loops?: number
+  /** Episode 36, Story 36.2 — derived by `executionTotals.ts`, never read
+   * from the plan directly: approximate wall-clock time spent in this node
+   * and everything under it, across all loops and threads (Postgres:
+   * `time × loops`, divided by process count inside a parallel Gather;
+   * SQL Server: slowest thread, plus children for batch-mode operators).
+   * Undefined when the engine reports no per-node time (Snowflake). */
+  actualInclusiveTimeMs?: number
+  /** Story 36.2 — derived: approximate wall-clock time in this node alone
+   * (inclusive minus children's inclusive, floored at 0; SQL Server
+   * batch-mode operators report this directly). */
+  actualSelfTimeMs?: number
+  /** Story 36.2 — derived: rows produced across every loop/execution
+   * (Postgres `rows × loops`; SQL Server/Snowflake already report totals). */
+  actualTotalRows?: number
   /** SQL Server-specific (`ActualRebinds`/`ActualRewinds` on
    * `RunTimeCountersPerThread`) — meaningful mainly for a Spool or the
    * inner side of a correlated nested loop. A rebind means the cached

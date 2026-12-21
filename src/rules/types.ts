@@ -1,6 +1,7 @@
 // Episode 5 — rule engine. See .claude/skills/rule-engine-authoring/SKILL.md
 // before editing anything in this directory.
 
+import { inclusiveTimeMs } from "../parsers/executionTotals"
 import { collectNodes, type Engine, type PlanNode, type Warning } from "../parsers/normalize"
 
 /** SQL Server's own missing-index recommendation, decoupled from
@@ -73,7 +74,8 @@ export function buildPlanContext(
     engine: root.engine,
     rootId: root.id,
     totalEstimatedCost: root.estimatedCost,
-    totalActualTimeMs: root.actualTimeMs,
+    // Story 36.2: loop/thread-aware (see executionTotals.ts).
+    totalActualTimeMs: inclusiveTimeMs(root),
     nodeCount: nodes.length,
     hasActualData,
     compiledDegreeOfParallelism: root.parallel?.compiledDegreeOfParallelism,

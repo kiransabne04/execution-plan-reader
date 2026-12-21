@@ -474,4 +474,23 @@ describe("parseSqlServerShowplanXml", () => {
       }
     }
   })
+
+  // Episode 36, Story 36.1 — shapes only a real capture showed.
+  describe("real captured plans (scripts/capture-samples/sqlserver)", () => {
+    it("recognises a key lookup written as Clustered Index Seek + IndexScan Lookup=1", () => {
+      const root = parseSqlServerShowplanXml(loadFixture("captured-correlated-filter-key-lookup.xml")).statements[0].root
+      const lookup = collect(root).find((n) => n.operatorType === "key_lookup")
+      expect(lookup?.rawOperatorLabel).toBe("Key Lookup (Clustered)")
+      expect(lookup?.attributes["PhysicalOp"]).toBe("Clustered Index Seek")
+      expect(lookup?.loops).toBeGreaterThan(1000)
+    })
+
+    it("reads ActualExecutionMode from the per-thread counters", () => {
+      const root = parseSqlServerShowplanXml(loadFixture("captured-parallel-hash-aggregate.xml")).statements[0].root
+      const hash = collect(root).find((n) => n.rawOperatorLabel === "Hash Match")
+      expect(hash?.attributes["ActualExecutionMode"]).toBe("Batch")
+      expect(root.attributes["ActualExecutionMode"]).toBe("Row")
+    })
+  })
 })
+

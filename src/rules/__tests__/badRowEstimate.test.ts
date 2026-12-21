@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { badRowEstimate, computeMismatchFactor, severityForEstimateError } from "../badRowEstimate"
 import { makeContext, makeNode } from "./testHelpers"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { applyRules } from ".."
+import { collectNodes } from "../../parsers/normalize"
+import { parsePostgresJsonPlan } from "../../parsers/postgres/parseJsonPlan"
+import { buildPlanContext } from "../types"
 
 describe("badRowEstimate", () => {
   it("fires when actual rows vastly exceed the estimate", () => {
@@ -177,5 +183,89 @@ describe("computeMismatchFactor", () => {
     const warnings = badRowEstimate(node, makeContext(node))
     const result = computeMismatchFactor(12_400, 1_182_904)
     expect(warnings[0].shortText).toContain(`${result?.factor}x`)
+  })
+
+  // Episode 36, Story 36.2 — SQL Server's EstimateRows is per execution;
+  // ActualRows covers all executions.
+  describe("SQL Server estimate basis", () => {
+    it("does not fire on an accurate per-execution estimate on a nested loop inner side", () => {
+      const lookup = makeNode({
+        engine: "sqlserver",
+        operatorType: "key_lookup",
+        rawOperatorLabel: "Key Lookup (Clustered)",
+        estimatedRows: 0.6,
+        actualRows: 6667,
+        loops: 10_000,
+        attributes: { EstimateRebinds: "10999", EstimateRewinds: "0" },
+      })
+      expect(badRowEstimate(lookup, makeContext(lookup))).toEqual([])
+    })
+
+    it("still fires when the all-executions estimate is genuinely off, and says so", () => {
+      const seek = makeNode({
+        engine: "sqlserver",
+        operatorType: "index_seek",
+        rawOperatorLabel: "Index Seek",
+        estimatedRows: 1,
+        actualRows: 50_000,
+        loops: 100,
+        attributes: { EstimateRebinds: "99", EstimateRewinds: "0" },
+      })
+      const [w] = badRowEstimate(seek, makeContext(seek))
+      expect(w.shortText).toBe("Estimate off by 500x: expected 100 rows, got 50,000.")
+      expect(w.longText).toContain("Both figures cover all executions")
+    })
+
+    it("labels Postgres figures as per loop when the node looped", () => {
+      const scan = makeNode({ estimatedRows: 15, actualRows: 500, loops: 2 })
+      const [w] = badRowEstimate(scan, makeContext(scan))
+      expect(w.longText).toContain("Both figures are per loop; this operator ran 2 times.")
+    })
+  })
+})
+
+
+describe("Story 36.2 review — LIMIT suppression only where output is demand-limited (PostgreSQL)", () => {
+  const load = (name: string) => {
+    const root = parsePostgresJsonPlan(readFileSync(path.resolve(__dirname, "../../fixtures/postgres", name), "utf8"))
+    return collectNodes(applyRules(root, buildPlanContext(root)))
+  }
+  const estimateWarnings = (nodes: ReturnType<typeof load>, label: string, relation?: string) =>
+    nodes
+      .filter((n) => n.rawOperatorLabel === label && (relation === undefined || n.attributes["Relation Name"] === relation))
+      .flatMap((n) => n.warnings.filter((w) => w.ruleId === "bad-row-estimate"))
+
+  it("hash join under LIMIT: the demand-limited probe side and the join itself stay quiet", () => {
+    const nodes = load("limit-hash-join-build-overestimate.json")
+    expect(estimateWarnings(nodes, "Seq Scan", "orders")).toEqual([])
+    expect(estimateWarnings(nodes, "Hash Join")).toEqual([])
+  })
+
+  it("hash join under LIMIT: the fully read build input keeps its genuine estimate warning", () => {
+    const warnings = estimateWarnings(load("limit-hash-join-build-overestimate.json"), "Seq Scan", "customers")
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].shortText).toContain("expected 48,000 rows, got 120")
+  })
+
+  it("top-N sort under LIMIT: the Sort's own cut-short output stays quiet (the original false positive)", () => {
+    expect(estimateWarnings(load("limit-top-n-sort-input-overestimate.json"), "Sort")).toEqual([])
+  })
+
+  it("top-N sort under LIMIT: the sort's fully consumed input keeps its genuine estimate warning", () => {
+    const warnings = estimateWarnings(load("limit-top-n-sort-input-overestimate.json"), "Seq Scan", "events")
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].shortText).toContain("got 300")
+  })
+
+  it("non-semi nested-loop inner side under LIMIT is read in full per loop: warning kept", () => {
+    const limit = makeNode({ id: "l", engine: "postgres", operatorType: "limit", rawOperatorLabel: "Limit" })
+    const outer = makeNode({ id: "o", engine: "postgres", estimatedRows: 10, actualRows: 10 })
+    const inner = makeNode({ id: "i", engine: "postgres", estimatedRows: 100_000, actualRows: 10 })
+    const join = makeNode({ id: "j", engine: "postgres", operatorType: "nested_loop_join", rawOperatorLabel: "Nested Loop", attributes: { "Join Type": "Inner" }, children: [outer, inner] })
+    limit.children = [join]
+    const ctx = makeContext(limit)
+    expect(badRowEstimate(inner, ctx)).toHaveLength(1)
+    join.attributes["Join Type"] = "Semi"
+    expect(badRowEstimate(inner, ctx)).toEqual([])
   })
 })

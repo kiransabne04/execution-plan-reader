@@ -75,7 +75,16 @@ describe("PlanReaderPage", () => {
   it("shows a footer connecting the tool to Kiran's existing content, for first-time-visitor credibility", () => {
     render(<PlanReaderPage />)
     expect(screen.getByText(/scalingbackend/i)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Built by Kiran Sabne at WalStack" })).toHaveAttribute("href", expect.stringContaining("https://walstack.io/about?utm_source=planreader"))
+    expect(screen.getByRole("link", { name: "Built by Kiran Sabne at WalStack Labs" })).toHaveAttribute("href", expect.stringContaining("https://walstack.io/about?utm_source=planreader"))
+  })
+
+  // Episode 36, Story 36.3 — brand byline in the app bar on every state.
+  it("shows the WalStack Labs byline in the app bar before any plan is loaded", () => {
+    render(<PlanReaderPage />)
+    const byline = screen.getByTestId("walstack-labs-byline")
+    expect(byline).toHaveTextContent("by WalStack Labs")
+    expect(byline).toHaveAttribute("href", expect.stringContaining("utm_campaign=brand_byline"))
+    expect(byline).toHaveAttribute("rel", "noopener noreferrer")
   })
 
   // Episode SEO-02, Story 02.2: same empty-state-only gate as the credit
@@ -587,10 +596,61 @@ describe("PlanReaderPage — shareable link (Story 11.2)", () => {
     pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
 
     fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    fireEvent.click(screen.getByTestId("share-link-confirm-copy"))
 
     await waitFor(() => expect(screen.getByTestId("share-link-copied")).toBeInTheDocument())
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText.mock.calls[0][0]).toContain("#plan=")
+  })
+
+  // Episode 36, Story 36.4 — the link contains the whole plan.
+  it("explains what a share link exposes and copies nothing until confirmed", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    render(<PlanReaderPage />)
+    pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+
+    const dialog = screen.getByTestId("share-link-confirm")
+    expect(dialog).toHaveTextContent("This link contains your whole plan")
+    expect(dialog).toHaveTextContent("query text, table, column and index names")
+    expect(writeText).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId("share-link-confirm-cancel"))
+    expect(screen.queryByTestId("share-link-confirm")).not.toBeInTheDocument()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it("a confirmation covers only the plan it was given for: a different plan asks again", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    render(<PlanReaderPage />)
+    pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    fireEvent.click(screen.getByTestId("share-link-confirm-copy"))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+
+    pasteAndAnalyze(loadFixture("postgres", "rule-seq-scan-large-table.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    expect(screen.getByTestId("share-link-confirm")).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks once per plan: after confirming, the next click on the same plan copies directly", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    render(<PlanReaderPage />)
+    pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    fireEvent.click(screen.getByTestId("share-link-confirm-copy"))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    expect(screen.queryByTestId("share-link-confirm")).not.toBeInTheDocument()
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
   })
 
   it("falls back to a manually-copyable link when the clipboard write is rejected (e.g. blocked by permissions)", async () => {
@@ -600,6 +660,7 @@ describe("PlanReaderPage — shareable link (Story 11.2)", () => {
     render(<PlanReaderPage />)
     pasteAndAnalyze(loadFixture("postgres", "simple-seq-scan.json"))
     fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
+    fireEvent.click(screen.getByTestId("share-link-confirm-copy"))
 
     await waitFor(() => expect(screen.getByTestId("share-link-manual")).toBeInTheDocument())
     const input = screen.getByTestId("share-link-url-input") as HTMLInputElement
@@ -618,6 +679,8 @@ describe("PlanReaderPage — shareable link (Story 11.2)", () => {
     fireEvent.click(screen.getByRole("button", { name: /copy shareable link/i }))
 
     await waitFor(() => expect(screen.getByTestId("share-link-too-large")).toBeInTheDocument())
+    // No privacy confirmation for a link that can't be made anyway.
+    expect(screen.queryByTestId("share-link-confirm")).not.toBeInTheDocument()
     expect(writeText).not.toHaveBeenCalled()
     expect(screen.queryByTestId("share-link-copied")).not.toBeInTheDocument()
   })

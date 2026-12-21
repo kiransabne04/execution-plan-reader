@@ -1,0 +1,24 @@
+Finalize GroupAggregate  (cost=1000.43..4704.89 rows=1 width=26) (actual time=7.868..9.002 rows=1.00 loops=1)
+  Buffers: shared hit=14275
+  ->  Gather  (cost=1000.43..4704.87 rows=2 width=26) (actual time=7.832..9.000 rows=2.00 loops=1)
+        Workers Planned: 1
+        Workers Launched: 1
+        Buffers: shared hit=14275
+        ->  Partial GroupAggregate  (cost=0.43..3704.67 rows=1 width=26) (actual time=7.085..7.085 rows=1.00 loops=2)
+              Buffers: shared hit=14275
+              ->  Nested Loop  (cost=0.43..3704.22 rows=88 width=14) (actual time=0.015..6.948 rows=3333.50 loops=2)
+                    Buffers: shared hit=14275
+                    ->  Parallel Seq Scan on customers c  (cost=0.00..3038.71 rows=15 width=14) (actual time=0.007..2.504 rows=500.00 loops=2)
+                          Filter: ((country = 'C07'::text) AND (city = 'C07-city3'::text))
+                          Rows Removed by Filter: 99500
+                          Buffers: shared hit=1274
+                    ->  Index Scan using orders_customer_id_idx on orders o  (cost=0.43..44.31 rows=6 width=8) (actual time=0.003..0.008 rows=6.67 loops=1000)
+                          Index Cond: (customer_id = c.id)
+                          Filter: (status = 'paid'::text)
+                          Rows Removed by Filter: 3
+                          Index Searches: 1000
+                          Buffers: shared hit=13001
+Planning:
+  Buffers: shared hit=308
+Planning Time: 0.870 ms
+Execution Time: 9.026 ms

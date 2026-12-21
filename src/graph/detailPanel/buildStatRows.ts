@@ -202,7 +202,21 @@ function rowsIo(node: PlanNode): StatRow[] {
 function rowsSpill(node: PlanNode): StatRow[] {
   if (!node.spill?.occurred) return []
   const parts: string[] = []
-  if (node.spill.bytesLocal) parts.push(`${formatNumber(node.spill.bytesLocal)} bytes local`)
+  if (node.spill.bytesLocal) {
+    // Story 36.2: a summed parallel figure says how many processes it covers.
+    // Peak SPACE summed per process, not temp-file I/O (that is the
+    // "Temp blocks read / written" row).
+    const { processesReported: reported, processesExpected: expected, partial, processesWithDisk: withDisk } = node.spill
+    const multi = reported !== undefined && expected !== undefined && (partial || reported > 1)
+    const coverage = !multi
+      ? ""
+      : partial
+        ? ` (${reported} of ${expected} processes reported)`
+        : withDisk !== undefined && withDisk < reported
+          ? ` in ${withDisk} of ${reported} processes`
+          : ` across ${reported} processes`
+    parts.push(`${partial ? "at least " : ""}${formatNumber(node.spill.bytesLocal)} bytes local${coverage}${multi ? ", sum of per-process peak space" : ""}`)
+  }
   if (node.spill.bytesRemote) parts.push(`${formatNumber(node.spill.bytesRemote)} bytes remote`)
   const detail = parts.length > 0 ? parts.join(", ") : (node.spill.detail ?? "yes")
   return [{ label: "Spilled to disk", value: detail }]

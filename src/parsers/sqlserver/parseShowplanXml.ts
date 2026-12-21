@@ -21,6 +21,7 @@ import {
   type PlanNode,
   type PlanNodeRole,
 } from "../normalize"
+import { annotateExecutionTotals } from "../executionTotals"
 import { mapSqlServerOperatorType } from "./operatorMap"
 
 export interface MissingIndexRecommendation {
@@ -162,7 +163,7 @@ export function parseSqlServerShowplanXml(rawInput: string): SqlServerParseResul
     return {
       statementText: stmtEl.getAttribute("StatementText") ?? undefined,
       statementId: stmtEl.getAttribute("StatementId") ?? undefined,
-      root,
+      root: annotateExecutionTotals(root),
       missingIndexes: parseMissingIndexes(stmtEl),
       parameters: parseParameterList(stmtEl),
     }
@@ -287,9 +288,18 @@ const PROMOTED_RELOP_ATTRS = new Set(["PhysicalOp", "LogicalOp", "EstimateRows",
 function buildNode(relOp: Element, counter: { next: number }, role: PlanNodeRole): PlanNode {
   const id = `n${counter.next++}`
 
-  const physicalOp = relOp.getAttribute("PhysicalOp") ?? "Unknown"
+  const reportedPhysicalOp = relOp.getAttribute("PhysicalOp") ?? "Unknown"
   const logicalOp = relOp.getAttribute("LogicalOp") ?? undefined
-  const operatorType = mapSqlServerOperatorType(physicalOp, logicalOp)
+  // Episode 36, Story 36.1 — real Showplan XML writes a key lookup as
+  // PhysicalOp="Clustered Index Seek" with <IndexScan Lookup="1">; SSMS
+  // derives its "Key Lookup (Clustered)" label from that flag. The earlier
+  // hand-written fixtures used a literal PhysicalOp="Key Lookup", so a
+  // real lookup was parsed as an ordinary seek and the key-lookup rules
+  // never fired. The reported PhysicalOp is kept in `attributes`.
+  const lookupFlag = findDirectChild(relOp, "IndexScan")?.getAttribute("Lookup")
+  const isClusteredLookup = (lookupFlag === "1" || lookupFlag === "true") && reportedPhysicalOp === "Clustered Index Seek"
+  const physicalOp = isClusteredLookup ? "Key Lookup (Clustered)" : reportedPhysicalOp
+  const operatorType = isClusteredLookup ? "key_lookup" : mapSqlServerOperatorType(physicalOp, logicalOp)
 
   const estimatedRows = toFiniteNumber(relOp.getAttribute("EstimateRows"))
   const estimatedCost = toFiniteNumber(relOp.getAttribute("EstimatedTotalSubtreeCost"))
@@ -300,6 +310,7 @@ function buildNode(relOp: Element, counter: { next: number }, role: PlanNodeRole
     attributes[attr.name] = attr.value
   }
   if (logicalOp) attributes["LogicalOp"] = logicalOp
+  if (isClusteredLookup) attributes["PhysicalOp"] = reportedPhysicalOp
 
   const objectEl = findNearestDescendant(relOp, "Object")
   if (objectEl) {
@@ -314,6 +325,14 @@ function buildNode(relOp: Element, counter: { next: number }, role: PlanNodeRole
     // present a raw cross-thread sum as if it were a single-execution figure.
     attributes["Threads"] = runtime.threadCount
     attributes["Actual Time Is Cumulated Across Threads"] = "true"
+  }
+  // Episode 36, Story 36.1/36.2 — real SQL Server writes ActualExecutionMode
+  // on each RunTimeCountersPerThread element, not on the RelOp. The earlier
+  // hand-written fixtures put it on the RelOp, so the generic pass-through
+  // above caught it there and the execution-mode rule never fired on a real
+  // plan. Promoted from the threads here; a RelOp-level value still wins.
+  if (attributes["ActualExecutionMode"] === undefined && runtime.executionMode !== undefined) {
+    attributes["ActualExecutionMode"] = runtime.executionMode
   }
 
   // A tempdb spill (Sort/Hash ran out of memory grant) is reported as a
@@ -537,6 +556,8 @@ interface RuntimeSummary {
    * workers — both included as-is, since the coordinator's own row is a
    * real, meaningful data point too (not something to filter out here). */
   perThread?: { label: string; rows?: number; timeMs?: number }[]
+  /** `ActualExecutionMode` ("Row"/"Batch") as reported on the threads. */
+  executionMode?: string
 }
 
 /** Sums a numeric attribute across all per-thread elements, returning
@@ -576,6 +597,7 @@ function readRunTimeInformation(relOp: Element): RuntimeSummary {
     rewinds: sumThreadAttr(perThread, "ActualRewinds"),
     threadCount: perThread.length,
     perThread: perThread.length > 1 ? derivePerThread(perThread) : undefined,
+    executionMode: perThread.map((t) => t.getAttribute("ActualExecutionMode")).find((m): m is string => !!m),
   }
 }
 

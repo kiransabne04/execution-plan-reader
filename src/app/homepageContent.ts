@@ -69,7 +69,7 @@ export const PRIVACY_POINTS: string[] = [
 ]
 
 export const TRY_AN_EXAMPLE_HEADING = "Try an Example"
-export const TRY_AN_EXAMPLE_BODY = "No plan handy? Load a real sample for each engine above and see PlanReader work immediately."
+export const TRY_AN_EXAMPLE_BODY = "No plan handy? Load a sample for each engine above and see PlanReader work immediately. The PostgreSQL and SQL Server samples are real plans captured from a real database."
 export const TRY_AN_EXAMPLE_CTA = "Load a sample plan"
 // The real, working sample buttons already live inside the paste box —
 // this section's CTA scrolls there rather than duplicating the same

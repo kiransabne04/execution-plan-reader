@@ -5,6 +5,7 @@
 // level severity, an honest I/O attribution, runtime contribution). One
 // implementation, not two independently-typed copies that could drift.
 
+import { inclusiveTimeMs } from "../parsers/executionTotals"
 import { formatNumber } from "./format"
 import type { PlanNode } from "../parsers/normalize"
 import type { PlanContext } from "./types"
@@ -64,10 +65,13 @@ export function totalReadsFor(node: PlanNode): number {
  * plan total is actually known — `operatorLabel` names the operator in the
  * sentence ("This Sort took..."/"This Hash Match took..."). */
 export function runtimeContributionNote(node: PlanNode, context: PlanContext, operatorLabel: string): string {
-  if (node.actualTimeMs === undefined || !Number.isFinite(node.actualTimeMs)) return ""
-  const timeText = `${node.actualTimeMs.toFixed(0)}ms`
+  // Story 36.2: slowest-thread (wall-clock) time, not the thread-summed raw
+  // figure, so a parallel operator can't read as >100% of the query.
+  const timeMs = inclusiveTimeMs(node)
+  if (timeMs === undefined || !Number.isFinite(timeMs)) return ""
+  const timeText = `${timeMs.toFixed(0)}ms`
   if (context.hasActualData && context.totalActualTimeMs !== undefined && context.totalActualTimeMs > 0) {
-    const share = node.actualTimeMs / context.totalActualTimeMs
+    const share = timeMs / context.totalActualTimeMs
     return ` This ${operatorLabel} took ${timeText} — about ${(share * 100).toFixed(1)}% of the query's total runtime.`
   }
   return ` This ${operatorLabel} took ${timeText}.`
