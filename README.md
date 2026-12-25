@@ -635,4 +635,4 @@ See the repository's `LICENSE` file for the current license terms.
 
 ---
 
-Built by Kiran Sabne ([walstack.io/about](https://walstack.io/about)).
+Built by Kiran Sabne of [WalStack PostgreSQL Consulting](https://walstack.io/).
