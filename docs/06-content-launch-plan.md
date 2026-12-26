@@ -1,5 +1,7 @@
 # PlanReader — Content & Launch Plan
 
+Repository and documentation attribution for WalStack consulting is maintained in `docs/14-walstack-consulting-attribution.md`. Use those approved names and destinations when adding new project descriptions or cross-links.
+
 ## 1. How this fits existing @scalingbackend content pillars
 
 Kiran already has a 3-part video series and a companion long-form blog post on reading execution plans — this is not a cold start. PlanReader's job is to become the *interactive companion* to content that currently exists only as static explanation. The relationship should run in both directions:

@@ -1,8 +1,12 @@
 # PlanReader — Landing Page Positioning Brief
 
+**Update (2026-12-26), repository attribution**: the public README and documentation now describe PlanReader as built by WalStack Labs and created by Kiran Sabne, with a clearly separate link to WalStack's production PostgreSQL consulting. See `docs/14-walstack-consulting-attribution.md` for the consistent wording and destinations.
+
 **Update (2026-09-17), Episode SEO-02 (Story 02.1/02.3), user-directed**: the meta title, meta description, and the on-page `<h1>`/subheading below were superseded again — see each section's own note. The schema.org type was also changed from `SoftwareApplication` to the more specific `WebApplication` (Story 02.3), keeping the same factual-only property set (no ratings/review/user/download counts were ever added).
 
 **Update (2026-09-12), user-directed SEO pass**: the meta title, meta description, and the schema.org `url`/`description` fields below were superseded by a later, more search-intent-targeted brief — see each section's own note. The hero headline/subheadline below are historical record of the Episode 8 brief for a hero component that no longer exists (Episode 19 retired the marketing hero — see `docs/BACKLOG-STATUS.md`'s Episode 19 entry). A real, current on-page `<h1>`/subheading pair — using NEW wording from that same SEO pass, not this section's original text — now exists in the app itself for the first time (`PlanReaderPage.tsx`'s empty first-load canvas state), closing this doc's own checklist item 1 below, which previously had no `<h1>` anywhere to satisfy it at all.
+
+**WalStack attribution**: PlanReader's app byline and structured data credit WalStack Labs and Kiran Sabne. The repository README and product documentation use the same relationship and link to relevant WalStack consulting pages. See `docs/14-walstack-consulting-attribution.md` for approved wording and URL guidance. Keep PlanReader's product identity primary; describe consulting as an optional next step for workload-level issues.
 
 ## The disambiguation problem
 
