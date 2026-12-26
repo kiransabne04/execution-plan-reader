@@ -16,6 +16,7 @@ A free, no-signup web tool that explains raw database execution plans (Postgres,
 | How is it built — parser architecture, rule engine, visualization stack, privacy model | `04-technical-spec-v1.md` |
 | Landing page copy, meta tags, disambiguation strategy | `05-landing-page-positioning.md` |
 | How this connects to existing @scalingbackend content and launches | `06-content-launch-plan.md` |
+| How the public repository and product docs attribute WalStack consulting, with consistent SEO/AEO wording | `14-walstack-consulting-attribution.md` |
 | Real-world evidence behind specific edge-case decisions (why a rule is shaped the way it is) | `07-additional-tool-limitations.md` |
 | The actual buildable backlog — stories, acceptance criteria, tests, edge cases | `08-episodes-and-stories.md` |
 | How to set up locally, branch, test, and use Claude Code/Codex | `09-local-dev-setup.md` |

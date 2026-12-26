@@ -6,6 +6,10 @@ Free, client-side execution plan analyzer for PostgreSQL, SQL Server and Snowfla
 
 Paste or upload an execution plan and PlanReader turns it into an interactive visualization with deterministic performance findings, Query Health, operator-level evidence, and plain-English explanations.
 
+PlanReader is an open-source database performance tool built by [WalStack Labs](https://walstack.io/), the software and consulting brand of [Kiran Sabne](https://walstack.io/about). WalStack works with teams investigating PostgreSQL performance in production. PlanReader is free to use and analyzes plans in your browser.
+
+For help beyond a single execution plan, see [WalStack's PostgreSQL performance investigation](https://walstack.io/postgresql-performance-investigation). WalStack also offers [SQL Server query investigation](https://walstack.io/query-rescue) and [Snowflake performance services](https://walstack.io/snowflake-performance).
+
 ---
 
 ## Why PlanReader?
@@ -635,4 +639,4 @@ See the repository's `LICENSE` file for the current license terms.
 
 ---
 
-Built by Kiran Sabne ([walstack.io/about](https://walstack.io/about)).
+Built by [WalStack Labs](https://walstack.io/) · Created by [Kiran Sabne](https://walstack.io/about) · [PostgreSQL performance consulting](https://walstack.io/postgresql-performance-investigation)

@@ -50,6 +50,7 @@ To add new work: follow `docs/STORY_TEMPLATE.md`. New stories don't require edit
 - `docs/04-technical-spec-v1.md`
 - `docs/05-landing-page-positioning.md`
 - `docs/06-content-launch-plan.md`
+- `docs/14-walstack-consulting-attribution.md` — repository and documentation attribution for WalStack consulting; source of truth for its public-facing wording and links
 - `docs/07-additional-tool-limitations.md` — real-world evidence behind many edge cases
 - `docs/08-episodes-and-stories.md` — the buildable backlog (stable spec)
 - `docs/09-local-dev-setup.md`
