@@ -1,6 +1,6 @@
 // Episode SEO-02, Story 02.2 — homepage content sections rendered below the
 // analyzer shell: Supported Databases -> What PlanReader Detects -> Why
-// PlanReader -> How It Works -> Privacy -> Try an Example -> Learn More ->
+// PlanReader -> How It Works -> Privacy -> Try an Example -> How to Read a Plan ->
 // FAQ. Purely presentational; all copy lives in homepageContent.ts (single
 // source of truth, also reused by the crawlable static snapshot in
 // index.html — see that file's own comment).
@@ -14,8 +14,9 @@
 import {
   FAQ_ITEMS,
   HOW_IT_WORKS,
-  LEARN_MORE_BODY,
   PRIVACY_POINTS,
+  READ_PLAN_BODY,
+  READ_PLAN_HEADING,
   SAMPLE_PLANS_ANCHOR_ID,
   SUPPORTED_DATABASES,
   TRY_AN_EXAMPLE_BODY,
@@ -37,8 +38,8 @@ export function HomepageSections() {
         <h2 id="homepage-supported-databases">Supported Databases</h2>
         <div className="homepage-section__engines">
           {SUPPORTED_DATABASES.map((db) => (
-            <div className="homepage-section__engine-card" key={db.engine}>
-              <h3>{db.engine}</h3>
+            <div className="homepage-section__engine-card" key={db.href}>
+              <h3><a href={db.href}>{db.label}</a></h3>
               <p>{db.format}</p>
             </div>
           ))}
@@ -97,9 +98,9 @@ export function HomepageSections() {
         </button>
       </section>
 
-      <section className="homepage-section" aria-labelledby="homepage-learn-more">
-        <h2 id="homepage-learn-more">Learn More</h2>
-        <p>{LEARN_MORE_BODY}</p>
+      <section className="homepage-section" aria-labelledby="homepage-read-a-plan">
+        <h2 id="homepage-read-a-plan">{READ_PLAN_HEADING}</h2>
+        <p>{READ_PLAN_BODY}</p>
       </section>
 
       <section className="homepage-section" aria-labelledby="homepage-faq">

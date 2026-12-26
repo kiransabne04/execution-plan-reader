@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { PlanReaderPage, SESSION_SAVE_DEBOUNCE_MS } from "../PlanReaderPage"
 import { encodeShareLink } from "../shareLink"
 import { _deleteDatabaseForTests, saveSession, addRecentPlan } from "../../persistence"
@@ -82,7 +82,7 @@ describe("PlanReaderPage", () => {
   it("shows the WalStack Labs byline in the app bar before any plan is loaded", () => {
     render(<PlanReaderPage />)
     const byline = screen.getByTestId("walstack-labs-byline")
-    expect(byline).toHaveTextContent("by WalStack Labs")
+    expect(byline).toHaveTextContent("Built by WalStack Labs")
     expect(byline).toHaveAttribute("href", expect.stringContaining("utm_campaign=brand_byline"))
     expect(byline).toHaveAttribute("rel", "noopener noreferrer")
   })
@@ -119,11 +119,41 @@ describe("PlanReaderPage", () => {
     expect(screen.getByTestId("plan-summary")).toBeInTheDocument()
     expect(screen.getAllByTestId("plan-node-card").length).toBeGreaterThan(0)
     expect(screen.queryByTestId("parse-error")).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Professional database help at WalStack" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "WalStack consulting" })).toHaveAttribute(
       "href",
-      "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help",
+      "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help",
     )
-    expect(screen.getByTestId("walstack-header-help")).toHaveTextContent("Professional help")
+    expect(screen.getByTestId("walstack-header-help")).toHaveTextContent("WalStack consulting")
+  })
+
+  it.each([
+    { buffers: "hit=10000", hasReads: false },
+    { buffers: "hit=10000 read=0", hasReads: false },
+    { buffers: "hit=10000 read=15", hasReads: true },
+  ])("ranks by own time and checks actual buffer reads ($buffers)", async ({ buffers, hasReads }) => {
+    render(<PlanReaderPage />)
+    pasteAndAnalyze(`Limit  (cost=0.00..2500.00 rows=25000 width=8) (actual time=0.010..94.000 rows=25000 loops=1)
+  Buffers: shared ${buffers}
+  ->  Seq Scan on orders  (cost=0.00..3000.00 rows=30000 width=8) (actual time=0.009..93.000 rows=30000 loops=1)
+        Filter: (status = 'open'::text)
+        Rows Removed by Filter: 60000
+        Buffers: shared ${buffers}
+Planning:
+  Buffers: shared read=2
+Execution Time: 94.1 ms`)
+    await screen.findByTestId("recent-plans-list")
+
+    const slowest = within(screen.getByTestId("plan-shell-metrics")).getByText("Slowest")
+    expect(slowest.parentElement).toHaveTextContent("SlowestSeq Scan")
+    const summaryCallout = screen.getByTestId("findings-handoff")
+    expect(summaryCallout.textContent?.includes("read blocks")).toBe(hasReads)
+
+    const scan = screen.getAllByTestId("plan-node-card").find((card) => within(card).queryByText("Seq Scan"))
+    expect(scan).toBeDefined()
+    await act(async () => { fireEvent.click(scan!) })
+    const panel = within(screen.getByTestId("detail-panel"))
+    expect(panel.getByTestId("warnings-section")).toHaveTextContent("an index may help if few rows match")
+    expect(panel.getByTestId("funnel-callout").textContent?.includes("read blocks")).toBe(hasReads)
   })
 
   // Design review (header PNG reference): spec §2's app-bar filename slot.

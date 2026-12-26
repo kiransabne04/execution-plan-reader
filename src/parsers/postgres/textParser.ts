@@ -68,6 +68,7 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
   // to that worker, never to the node (they used to overwrite the leader's
   // Sort Method/Disk figure with the last worker's).
   let workerScope: { owner: PlanNode; indent: number; workerNumber: number } | undefined
+  let planningIndent: number | undefined
 
   for (let i = 0; i < planLines.length; i++) {
     const line = planLines[i]
@@ -107,6 +108,13 @@ export function parsePostgresTextPlan(rawInput: string): PlanNode {
       const header = parseNodeHeader(text)
       root = makeNode(header, counter, "main")
       stack.push({ indent, node: root })
+      continue
+    }
+
+    if (planningIndent !== undefined && indent <= planningIndent) planningIndent = undefined
+    if (text === "Planning:" && indent === stack[0]?.indent) planningIndent = indent
+    if (planningIndent !== undefined && text.startsWith("Buffers:")) {
+      root.attributes["Planning Buffers"] = text.slice("Buffers:".length).trim()
       continue
     }
 
@@ -335,6 +343,14 @@ function applyDetailLine(owner: PlanNode, text: string): number | undefined {
   if (!m) return // unrecognized detail line — best-effort; skip rather than crash
   const [, key, value] = m
   owner.attributes[key.trim()] = value.trim()
+  if (key === "Buffers") {
+    for (const [, scope, counters] of value.matchAll(/(?:^|,)\s*(shared|local)\s+([^,]+)/g)) {
+      const prefix = scope === "shared" ? "Shared" : "Local"
+      for (const [, kind, count] of counters.matchAll(/(?:^|\s)(hit|read)=(\d+)(?=\s|$)/g)) {
+        owner.attributes[`${prefix} ${kind === "hit" ? "Hit" : "Read"} Blocks`] = count
+      }
+    }
+  }
 }
 
 function makeNode(header: ParsedHeader, counter: { next: number }, role: PlanNodeRole): PlanNode {

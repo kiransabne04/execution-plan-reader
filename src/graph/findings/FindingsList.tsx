@@ -5,7 +5,7 @@
 // .claude/skills/graph-visualization/SKILL.md.
 
 import { useMemo, useState } from "react"
-import type { Engine, Warning } from "../../parsers/normalize"
+import { collectNodes, type Engine, type Warning } from "../../parsers/normalize"
 import { collectFindingsAcrossStatements, type FindingsSource } from "../../rules/findings"
 import { FINDING_CATEGORY_ORDER, type FindingCategory } from "../../rules/findingCategory"
 import { NO_ISSUES_TEXT, OPENERS, type PlanSummary } from "../../rules/summarize"
@@ -54,6 +54,10 @@ const SEVERITY_LABEL: Record<Warning["severity"], string> = {
 
 export function FindingsList({ summary, engine, sources, activeStatementIndex, onSelectNode }: FindingsListProps) {
   const allFindings = useMemo(() => collectFindingsAcrossStatements(sources), [sources])
+  const hasBufferReads = useMemo(
+    () => engine === "postgres" && sources.some(({ root }) => collectNodes(root).some((node) => (node.io?.bufferReads ?? 0) > 0)),
+    [engine, sources],
+  )
 
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all")
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all")
@@ -106,7 +110,15 @@ export function FindingsList({ summary, engine, sources, activeStatementIndex, o
         </div>
       )}
 
-      {summary && engine && <FindingsHandoff key={engine} engine={engine} hasFindings={allFindings.length > 0} ruleIds={allFindings.map((f) => f.warning.ruleId)} />}
+      {summary && engine && (
+        <FindingsHandoff
+          key={engine}
+          engine={engine}
+          hasFindings={allFindings.length > 0}
+          ruleIds={allFindings.map((f) => f.warning.ruleId)}
+          hasBufferReads={hasBufferReads}
+        />
+      )}
 
       <div className="findings-list__header">
         <h2 className="findings-list__title">

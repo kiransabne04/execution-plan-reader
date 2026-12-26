@@ -197,6 +197,11 @@ test.describe("app shell breakpoints (spec §2)", () => {
     await expect(page.locator(".plan-shell__app-bar-button-label")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Copy shareable link" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Export as PNG" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "WalStack consulting" })).toHaveAttribute(
+      "href",
+      "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help",
+    )
+    await expect(page.getByText("WalStack consulting", { exact: true })).toBeVisible()
 
     // 800px (not the 700px this test originally used): 620–750px has its
     // own separate, pre-existing, documented gap unrelated to Share/
@@ -214,6 +219,8 @@ test.describe("app shell breakpoints (spec §2)", () => {
     expect(narrowShellWidth).toBeLessThan(860)
     await expect(page.getByRole("button", { name: "Copy shareable link" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Export as PNG" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "WalStack consulting" })).toBeVisible()
+    await expect(page.getByText("WalStack consulting", { exact: true })).toBeHidden()
 
     const overflowing = await page.locator(".plan-shell__app-bar").evaluate((el) => el.scrollWidth > el.clientWidth + 1)
     expect(overflowing).toBe(false)

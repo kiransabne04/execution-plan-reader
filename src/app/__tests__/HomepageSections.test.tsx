@@ -7,6 +7,7 @@ import { HomepageSections } from "../HomepageSections"
 import {
   FAQ_ITEMS,
   HOW_IT_WORKS,
+  READ_PLAN_HEADING,
   SAMPLE_PLANS_ANCHOR_ID,
   SUPPORTED_DATABASES,
   WHAT_IT_DETECTS,
@@ -24,7 +25,7 @@ describe("HomepageSections — Story 02.2", () => {
       "How It Works",
       "Privacy",
       "Try an Example",
-      "Learn More",
+      READ_PLAN_HEADING,
       "FAQ",
     ])
   })
@@ -34,10 +35,10 @@ describe("HomepageSections — Story 02.2", () => {
     expect(screen.queryAllByRole("heading", { level: 1 })).toHaveLength(0)
   })
 
-  it("names all three supported engines with their real accepted input format", () => {
+  it("links to all three engine guides with their real accepted input formats", () => {
     render(<HomepageSections />)
     for (const db of SUPPORTED_DATABASES) {
-      expect(screen.getByText(db.engine)).toBeInTheDocument()
+      expect(screen.getByRole("link", { name: db.label })).toHaveAttribute("href", db.href)
       expect(screen.getByText(db.format)).toBeInTheDocument()
     }
   })

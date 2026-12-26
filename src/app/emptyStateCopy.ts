@@ -9,10 +9,10 @@
 // `seoSnapshot.test.ts` imports these same constants and asserts
 // index.html's literal text still matches them exactly, so the two can
 // never silently drift apart the way two independently-typed copies could.
-export const EMPTY_STATE_HEADING = "Understand Your Database Execution Plan"
+export const EMPTY_STATE_HEADING = "SQL Execution Plan Analyzer"
 
 export const EMPTY_STATE_SUBHEADING =
-  "Analyze PostgreSQL EXPLAIN plans, SQL Server Showplan XML and Snowflake operator profiles. Find expensive scans, bad estimates, spills, inefficient joins and other performance problems directly in your browser."
+  "PlanReader turns PostgreSQL EXPLAIN output, SQL Server Showplan XML, and Snowflake Query Profiles into an interactive graph with plain-English findings. Analysis runs in your browser."
 
 // Light hero above the tool (empty state only) — one line, not a pitch. The
 // engine badges reuse the names from the supported-databases copy.

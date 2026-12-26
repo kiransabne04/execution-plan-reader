@@ -177,7 +177,7 @@ describe("Story 36.2 — findings on the real Postgres spill capture", () => {
     const scans = collectNodes(analyzed()).filter((n) => n.rawOperatorLabel === "Seq Scan")
     for (const scan of scans) {
       const w = scan.warnings.find((x) => x.ruleId === "seq-scan-on-large-table")!
-      expect(w.shortText).toContain(`(${(scan.actualRows! * scan.loops!).toLocaleString("en-US")} rows)`)
+      expect(w.shortText).toContain(`(${(scan.actualRows! * scan.loops!).toLocaleString("en-US")} rows returned)`)
     }
   })
 })

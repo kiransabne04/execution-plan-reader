@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { ownIo } from "../../parsers/executionTotals"
 import type { PlanNode } from "../../parsers/normalize"
 import type { PlanContext } from "../../rules/types"
 import { computeContributionPercent } from "./computeContributionPercent"
@@ -114,6 +115,7 @@ export function DetailPanel({
   // plan" bar section with the same underlying number in a smaller, denser
   // form; see the mutually-exclusive rendering below.
   const rank = useMemo(() => computeNodeRank(node, context), [node, context])
+  const hasBufferReads = node.engine === "postgres" && (ownIo(node).bufferReads ?? 0) > 0
 
   // Design review, spec §1f: "copy node JSON" — one of the Expert-only
   // header actions. `node` is already the exact, already-normalized
@@ -213,7 +215,7 @@ export function DetailPanel({
         <div className="detail-panel__header-chips" data-testid="detail-panel-header-chips">
           {rank && (
             <span className="detail-panel__chip" data-testid="detail-panel-rank-chip">
-              {formatOrdinal(rank.rank)} slowest of {rank.total}
+              {formatOrdinal(rank.rank)} {rank.metric === "time" ? "slowest" : "highest estimated cost"} of {rank.total}
             </span>
           )}
           {contributionPercent !== undefined && (
@@ -265,7 +267,7 @@ export function DetailPanel({
       {expertMode ? (
         <>
           <ExpertStatsSections node={node} />
-          <WarningsSection warnings={node.warnings} expertMode={expertMode} engine={node.engine} />
+          <WarningsSection warnings={node.warnings} expertMode={expertMode} engine={node.engine} hasBufferReads={hasBufferReads} />
           <QueryCorrelation queryText={context.statementText} queryTextRedacted={context.queryTextRedacted} />
           <ParameterValues parameters={context.parameters} />
           <RawAttributes attributes={node.attributes} expertMode={expertMode} />
@@ -276,7 +278,7 @@ export function DetailPanel({
         <>
           <OperatorEducation node={node} expertMode={expertMode} />
           <StatsTable node={node} expertMode={expertMode} />
-          <WarningsSection warnings={node.warnings} expertMode={expertMode} engine={node.engine} />
+          <WarningsSection warnings={node.warnings} expertMode={expertMode} engine={node.engine} hasBufferReads={hasBufferReads} />
           <QueryCorrelation queryText={context.statementText} queryTextRedacted={context.queryTextRedacted} />
           {/* Story 18.13, spec §5 `2c`: "never stack the two [this and the
               funnel callout] adjacent" — placed here, several sections

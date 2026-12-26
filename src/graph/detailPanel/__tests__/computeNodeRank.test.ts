@@ -3,15 +3,17 @@ import { computeNodeRank, formatOrdinal } from "../computeNodeRank"
 import { makeContext, makeNode } from "../../../rules/__tests__/testHelpers"
 
 describe("computeNodeRank", () => {
-  it("ranks by actualTimeMs, descending, matching the mock's '3rd slowest of N' wording", () => {
+  it("ranks by self time and skips operators without timing in a measured plan", () => {
     const slow = makeNode({ id: "slow", actualTimeMs: 500 })
     const mid = makeNode({ id: "mid", actualTimeMs: 300 })
     const target = makeNode({ id: "target", actualTimeMs: 120 })
     const fast = makeNode({ id: "fast", actualTimeMs: 10 })
-    const root = makeNode({ id: "root", actualTimeMs: 500, children: [slow, mid, target, fast] })
+    const untimed = makeNode({ id: "untimed", estimatedCost: 1000 })
+    const root = makeNode({ id: "root", actualTimeMs: 931, children: [slow, mid, target, fast, untimed] })
     const context = makeContext(root)
 
-    expect(computeNodeRank(target, context)).toEqual({ rank: 4, total: 5 }) // root + 4 children, root ties slow at 500 but sorts stably
+    expect(computeNodeRank(target, context)).toEqual({ rank: 3, total: 5, metric: "time" })
+    expect(computeNodeRank(untimed, context)).toBeUndefined()
   })
 
   it("falls back to estimatedCost when actualTimeMs is absent (estimate-only plan)", () => {
@@ -19,7 +21,7 @@ describe("computeNodeRank", () => {
     const b = makeNode({ id: "b", estimatedCost: 10 })
     const root = makeNode({ id: "root", estimatedCost: 1000, children: [a, b] })
     const context = makeContext(root)
-    expect(computeNodeRank(b, context)).toEqual({ rank: 3, total: 3 })
+    expect(computeNodeRank(b, context)).toEqual({ rank: 3, total: 3, metric: "cost" })
   })
 
   it("returns undefined when this node has no comparable figure at all", () => {
