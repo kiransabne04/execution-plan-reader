@@ -15,7 +15,10 @@ import {
   FAQ_ITEMS,
   HOW_IT_WORKS,
   PRIVACY_POINTS,
+  READ_PLAN_BODY,
+  READ_PLAN_HEADING,
   SUPPORTED_DATABASES,
+  TRY_AN_EXAMPLE_BODY,
   WHAT_IT_DETECTS,
   WHY_PLANREADER,
 } from "../homepageContent"
@@ -44,15 +47,21 @@ describe("index.html's static homepage-sections snapshot (.seo-sections)", () =>
       "How It Works",
       "Privacy",
       "Try an Example",
-      "Learn More",
+      READ_PLAN_HEADING,
       "FAQ",
     ])
   })
 
-  it("names all 3 supported engines with their real accepted input format", () => {
+  it("links to all three engine guides and names their accepted input formats", () => {
     for (const db of SUPPORTED_DATABASES) {
-      expectContains(`${db.engine} — ${db.format}`)
+      expectContains(`<a href="${db.href}">${db.label}</a>`)
+      expectContains(db.format)
     }
+  })
+
+  it("includes the plan-reading explanation and captured example before JavaScript runs", () => {
+    expectContains(READ_PLAN_BODY)
+    expectContains(TRY_AN_EXAMPLE_BODY)
   })
 
   it("contains every 'what it detects' and 'why PlanReader' bullet", () => {

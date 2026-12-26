@@ -14,11 +14,8 @@ import { HERO_HEADLINE, HERO_SUBHEADLINE, SUPPORTED_ENGINES } from "../positioni
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
 const indexHtml = readFileSync(path.join(REPO_ROOT, "index.html"), "utf-8")
 
-function extractJsonLd(html: string): Record<string, unknown> {
-  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
-  if (!match) throw new Error("No JSON-LD script block found in index.html")
-  return JSON.parse(match[1])
-}
+const structuredData: Record<string, unknown>[] = [...indexHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+  .map(([, json]) => JSON.parse(json))
 
 describe("Episode 8 positioning: index.html matches the brief exactly", () => {
   // Episode SEO-02, Story 02.1/02.3 (2026-09-17) superseded the 2026-09-12
@@ -27,23 +24,33 @@ describe("Episode 8 positioning: index.html matches the brief exactly", () => {
   // docs/05-landing-page-positioning.md's own "superseded" notes on each.
   it("has the exact recommended meta title", () => {
     expect(indexHtml).toContain(
-      "<title>Execution Plan Analyzer for PostgreSQL, SQL Server &amp; Snowflake | PlanReader</title>",
+      "<title>Free SQL Execution Plan Analyzer | PlanReader</title>",
     )
   })
 
   it("has the exact recommended meta description", () => {
     expect(indexHtml).toContain(
-      'content="Free execution plan analyzer for PostgreSQL, SQL Server and Snowflake. Visualize query plans, detect performance problems and understand slow queries with private, client-side analysis."',
+      'content="Visualize PostgreSQL, SQL Server, and Snowflake execution plans. Get plain-English findings on slow queries in your browser, free and without signup."',
     )
   })
 
   it("uses the canonical www host consistently — canonical link, og:url, and JSON-LD url all agree", () => {
     expect(indexHtml).toContain('<link rel="canonical" href="https://www.planreader.dev/" />')
     expect(indexHtml).toContain('<meta property="og:url" content="https://www.planreader.dev/" />')
+    for (const entity of structuredData) expect(entity.url).toBe("https://www.planreader.dev/")
+  })
+
+  it("identifies PlanReader as the site name", () => {
+    expect(structuredData.filter((entity) => entity["@type"] === "WebSite")).toEqual([{
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "PlanReader",
+      url: "https://www.planreader.dev/",
+    }])
   })
 
   it("has schema.org WebApplication structured data with only factual properties — no fabricated ratings/users/downloads", () => {
-    const schema = extractJsonLd(indexHtml)
+    const schema = structuredData.find((entity) => entity["@type"] === "WebApplication")
     expect(schema).toEqual({
       "@context": "https://schema.org",
       "@type": "WebApplication",
@@ -53,9 +60,9 @@ describe("Episode 8 positioning: index.html matches the brief exactly", () => {
       applicationSubCategory: "Database Performance Tool",
       operatingSystem: "Any (web-based)",
       browserRequirements: "Requires JavaScript",
-      url: "https://www.planreader.dev",
+      url: "https://www.planreader.dev/",
       description:
-        "Free execution plan analyzer for PostgreSQL, SQL Server and Snowflake. Visualize query plans, detect performance problems and understand slow queries with private, client-side analysis.",
+        "Visualize PostgreSQL, SQL Server, and Snowflake execution plans. Get plain-English findings on slow queries in your browser, free and without signup.",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       featureList: [
         "Plain-English explanation of execution plans",

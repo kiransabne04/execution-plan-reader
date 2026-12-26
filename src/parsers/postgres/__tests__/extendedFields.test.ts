@@ -97,7 +97,8 @@ describe("Postgres extended fields (docs/10-node-stats-field-catalog.md)", () =>
           "Actual Loops": 1,
           "Actual Total Time": 1,
           "Shared Hit Blocks": 80,
-          "Shared Read Blocks": 20,
+          "Shared Read Blocks": 15,
+          "Local Read Blocks": 5,
         },
       },
     ])
@@ -105,6 +106,13 @@ describe("Postgres extended fields (docs/10-node-stats-field-catalog.md)", () =>
     expect(root.io?.bufferHits).toBe(80)
     expect(root.io?.bufferReads).toBe(20)
     expect(root.io?.cacheHitRatio).toBeCloseTo(0.8)
+    const text = `Seq Scan on orders  (cost=0.00..10.00 rows=100 width=8) (actual time=0.01..1.00 rows=100 loops=1)
+  Buffers: shared hit=80 read=15, local read=5, temp read=10
+Planning:
+  Buffers: shared hit=5 read=20
+Planning Time: 0.12 ms
+Execution Time: 1.08 ms`
+    expect(parsePostgresTextPlan(text).io).toEqual(root.io)
   })
 
   it("leaves io undefined when BUFFERS wasn't captured, rather than showing a fabricated zero", () => {

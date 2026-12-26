@@ -1,7 +1,7 @@
 // Episode SEO-02, Story 02.2 — copy for the homepage content sections that
 // render below the analyzer shell (Supported Databases -> What PlanReader
 // Detects -> Why PlanReader -> How It Works -> Privacy -> Try an Example ->
-// Learn More -> FAQ). Single source of truth, same pattern as
+// How to Read a Plan -> FAQ). Single source of truth, same pattern as
 // emptyStateCopy.ts/positioningCopy.ts: HomepageSections.tsx renders these
 // constants, and a test asserts every factual claim below actually matches
 // what the app does (rule coverage, parser input formats, privacy
@@ -11,14 +11,27 @@
 // giant 2,000-word article") — scannable, not an essay.
 
 export interface SupportedDatabase {
-  engine: string
+  label: string
+  href: string
   format: string
 }
 
 export const SUPPORTED_DATABASES: SupportedDatabase[] = [
-  { engine: "PostgreSQL", format: "EXPLAIN (ANALYZE, BUFFERS) output — JSON or plain text" },
-  { engine: "SQL Server", format: "Showplan XML (.sqlplan) — the Actual Execution Plan" },
-  { engine: "Snowflake", format: "GET_QUERY_OPERATOR_STATS() output or exported Query Profile JSON" },
+  {
+    label: "PostgreSQL EXPLAIN analyzer",
+    href: "/postgresql-execution-plan-analyzer",
+    format: "EXPLAIN or EXPLAIN ANALYZE output in JSON or plain text.",
+  },
+  {
+    label: "SQL Server execution plan analyzer",
+    href: "/sql-server-execution-plan-analyzer",
+    format: "Estimated or actual execution plans in Showplan XML (.sqlplan).",
+  },
+  {
+    label: "Snowflake Query Profile analyzer",
+    href: "/snowflake-query-profile-analyzer",
+    format: "GET_QUERY_OPERATOR_STATS() output or exported Query Profile JSON.",
+  },
 ]
 
 // Reflects real rule-engine coverage (src/rules/) — see
@@ -69,20 +82,16 @@ export const PRIVACY_POINTS: string[] = [
 ]
 
 export const TRY_AN_EXAMPLE_HEADING = "Try an Example"
-export const TRY_AN_EXAMPLE_BODY = "No plan handy? Load a sample for each engine above and see PlanReader work immediately. The PostgreSQL and SQL Server samples are real plans captured from a real database."
+export const TRY_AN_EXAMPLE_BODY = "In the captured PostgreSQL 17 sample, a nested loop averaged 3,334 rows per loop against an estimate of 88, a roughly 38-fold underestimate. Load the sample to inspect the join and its inputs."
 export const TRY_AN_EXAMPLE_CTA = "Load a sample plan"
 // The real, working sample buttons already live inside the paste box —
 // this section's CTA scrolls there rather than duplicating the same
 // three buttons and their loadSample() wiring a second time.
 export const SAMPLE_PLANS_ANCHOR_ID = "sample-plans"
 
-// Deliberately doesn't repeat the creator attribution already carried by
-// `.plan-reader-page__credit` elsewhere in the app (same reason that
-// element's own comment gives for existing at all) — this section's real
-// job is pointing at the in-app education that's already there, not
-// re-stating authorship a second time.
-export const LEARN_MORE_BODY =
-  "Every node in the graph includes a plain-English glossary entry — click a node, then \"Learn more\" for what the operator does, when it's fine, and when it's worth a second look. That's the fastest way to go deeper on any specific operator without leaving the tool."
+export const READ_PLAN_HEADING = "How to read a SQL execution plan"
+export const READ_PLAN_BODY =
+  "Start with the operators that read tables or indexes and follow their output toward the joins, sorts, and final result. If the plan includes runtime statistics, look for steps with high execution time or a large gap between estimated and actual rows. Select an operator in PlanReader to see its measurements and what to investigate."
 
 export interface FaqItem {
   question: string
@@ -93,12 +102,23 @@ export interface FaqItem {
 // parameter-sensitivity honesty note (rule-engine-authoring skill) rather
 // than a stronger, false-confidence claim.
 export const FAQ_ITEMS: FaqItem[] = [
+  {
+    question: "What is a SQL execution plan?",
+    answer: "A SQL execution plan describes how a database processes a query. It shows operations such as scans, joins, and sorts, and how rows flow between them. An actual plan can also include measurements from the run.",
+  },
+  {
+    question: "What is the difference between an estimated and an actual execution plan?",
+    answer: "An estimated plan shows the optimizer's predictions. An actual plan adds runtime measurements such as rows and timing where the engine reports them. PostgreSQL EXPLAIN ANALYZE runs the statement to collect those measurements.",
+  },
+  {
+    question: "Can I compare two SQL execution plans?",
+    answer: "Yes. Load a baseline plan, choose Compare with another plan, and paste a second plan from the same database engine to inspect them side by side.",
+  },
   { question: "Is PlanReader free?", answer: "Yes — free, no signup, no account required." },
   {
     question: "Is my execution plan sent to a server?",
     answer: "No. Parsing and analysis run 100% client-side in your browser; nothing you paste is ever transmitted.",
   },
-  { question: "Which databases are supported?", answer: "PostgreSQL, SQL Server, and Snowflake." },
   {
     question: "Can I share a plan with a teammate?",
     answer: "Yes — the share link encodes your plan directly in the URL. It's never stored on a server.",

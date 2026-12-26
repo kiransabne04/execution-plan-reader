@@ -16,25 +16,24 @@ export const seqScanOnLargeTable: Rule = (node) => {
 
   // Story 36.2: rows across every loop/parallel process, not one
   // process's share (a 3-process parallel scan reported a third).
-  const rowCount = totalActualRows(node) ?? node.estimatedRows
+  const actualRows = totalActualRows(node)
+  const rowCount = actualRows ?? node.estimatedRows
   if (rowCount === undefined || !Number.isFinite(rowCount) || rowCount <= LARGE_TABLE_ROW_THRESHOLD) {
     return []
   }
 
   const relation = pickRelationName(node)
-  const rowsText = formatNumber(rowCount)
-  const thresholdText = formatNumber(LARGE_TABLE_ROW_THRESHOLD)
+  const rowsText = `${formatNumber(rowCount)} rows ${actualRows === undefined ? "estimated" : "returned"}`
 
   return [
     {
       ruleId: "seq-scan-on-large-table",
       severity: "warning",
-      shortText: `Full scan of ${relation ?? "a large table"} (${rowsText} rows) — an index could avoid reading every row.`,
+      shortText: `Full scan of ${relation ?? "a large table"} (${rowsText}) — an index may help if few rows match.`,
       longText:
-        `This ${node.rawOperatorLabel} reads all ${rowsText} rows of ${relation ?? "this table"} ` +
-        `without an index. On a table this size, a well-chosen index matching the query's filter/join ` +
-        `columns usually reads far fewer rows. Small tables are a different story: below roughly ` +
-        `${thresholdText} rows, a full scan is often the fastest plan available, which is why this only fires above that size.`,
+        `This ${node.rawOperatorLabel} scans ${relation ?? "the table"} without an index (${rowsText}). ` +
+        `An index on the filter or join columns may help when few rows match. ` +
+        `When a large share of the table matches, a sequential scan can be faster.`,
     },
   ]
 }

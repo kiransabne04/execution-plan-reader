@@ -118,7 +118,7 @@ test("Story 11.2: a real copied share link decodes/renders locally with the frag
   await expect(page.getByTestId("detected-engine-badge")).toHaveText("SQL Server")
   await expect(page.getByTestId("walstack-header-help")).toHaveAttribute(
     "href",
-    "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help",
+    "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help",
   )
   await page.waitForTimeout(500)
 

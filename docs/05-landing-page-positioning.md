@@ -26,9 +26,9 @@ This does three jobs at once: kills signup-friction anxiety immediately (the #1 
 
 ~~`PostgreSQL, SQL Server & Snowflake Execution Plan Analyzer | PlanReader`~~ — **superseded (2026-09-17, Story 02.1)**:
 
-`Execution Plan Analyzer for PostgreSQL, SQL Server & Snowflake | PlanReader`
+`Free SQL Execution Plan Analyzer | PlanReader`
 
-Still under ~60 characters, still leads with the search-intent phrase before the brand name. Reordered to put "Execution Plan Analyzer" first rather than the engine list, per Episode SEO-02's own brief — the category noun now leads the title, not just the description.
+The homepage targets the general SQL execution plan analyzer query. The engine-specific pages have their own titles and are linked from Supported Databases.
 
 ## Recommended meta description
 
@@ -36,54 +36,23 @@ Still under ~60 characters, still leads with the search-intent phrase before the
 
 ~~`Free execution plan analyzer for PostgreSQL, SQL Server and Snowflake. Visualize query plans, detect performance problems and understand slow queries. Private, client-side analysis.`~~ — **superseded (2026-09-17, Story 02.1)**:
 
-`Free execution plan analyzer for PostgreSQL, SQL Server and Snowflake. Visualize query plans, detect performance problems and understand slow queries with private, client-side analysis.`
+`Visualize PostgreSQL, SQL Server, and Snowflake execution plans. Get plain-English findings on slow queries in your browser, free and without signup.`
 
-Same content as the 2026-09-12 version, merged into one sentence ("...slow queries with private, client-side analysis" instead of two separate sentences) per Episode SEO-02's exact brief text — still under ~160 characters, still repeats the engine names and states the privacy stance explicitly.
+The description names all three engines and explains what the tool returns, where it runs, and whether it costs anything.
 
-## Recommended on-page H1 and supporting text (Story 02.1)
+## Recommended on-page heading and supporting text
 
-**H1**: `Understand Your Database Execution Plan`
+`SQL Execution Plan Analyzer`
 
-**Supporting text**: `Analyze PostgreSQL EXPLAIN plans, SQL Server Showplan XML and Snowflake operator profiles. Find expensive scans, bad estimates, spills, inefficient joins and other performance problems directly in your browser.`
+`PlanReader turns PostgreSQL EXPLAIN output, SQL Server Showplan XML, and Snowflake Query Profiles into an interactive graph with plain-English findings. Analysis runs in your browser.`
 
-Supersedes the 2026-09-12 pair (`Analyze PostgreSQL, SQL Server & Snowflake Execution Plans` / `Find expensive scans, bad estimates, spills, inefficient joins, poor pruning and other performance problems — entirely in your browser.`). Implemented in `src/app/emptyStateCopy.ts`, rendered both by the real React empty state (`PlanReaderPage.tsx`) and the static SEO snapshot in `index.html`'s `#root` (`seoSnapshot.test.ts` is the drift guard between the two).
+The heading and supporting text appear in both the React empty state and the initial HTML. The homepage also includes plan-reading guidance, a measured example from the captured PostgreSQL sample, and links to the engine guides.
 
 ## Recommended schema.org structured data
 
-**`url` and `description` superseded (2026-09-12)**: `url` is now the canonical `https://www.planreader.dev` (the `www` host — apex `planreader.dev` 308-redirects to it; the SEO pass's own explicit instruction was to make `www` the one consistent canonical hostname everywhere, `<link rel="canonical">` included). `description` now matches the superseded-meta-description note above, for the same reason.
+Both structured-data entities use the canonical homepage URL `https://www.planreader.dev/`. The `WebApplication` description matches the homepage metadata. The separate `WebSite` entity supplies PlanReader as the site name.
 
-**`@type` superseded (2026-09-17, Story 02.3)**: changed from `SoftwareApplication` to `WebApplication` — a more specific, more accurate schema.org type for a purely browser-based tool with no install, and the type Story 02.3 explicitly asked for. Added `browserRequirements: "Requires JavaScript"` (factual — the app has no server-rendered content path; see `docs/BACKLOG-STATUS.md`'s indexing-infrastructure entry for the static SEO snapshot that exists specifically to soften this for non-JS crawlers). No rating, review, user-count, or download-count property was added or has ever existed on this schema — Story 02.3's "no fabricated" list was already satisfied without removing anything.
-
-```json
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "PlanReader",
-  "applicationCategory": "DeveloperApplication",
-  "applicationSubCategory": "Database Performance Tool",
-  "operatingSystem": "Any (web-based)",
-  "url": "https://www.planreader.dev",
-  "description": "Free execution plan analyzer for PostgreSQL, SQL Server and Snowflake. Visualize query plans, detect performance problems and understand slow queries. Private, client-side analysis.",
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  },
-  "featureList": [
-    "Plain-English explanation of execution plans",
-    "Interactive node-graph visualization",
-    "Support for Postgres, SQL Server, and Snowflake",
-    "No signup required",
-    "Client-side, privacy-preserving parsing"
-  ],
-  "creator": {
-    "@type": "Person",
-    "name": "Kiran Sabne"
-  }
-}
-```
-
-`applicationSubCategory` and the explicit `"price": "0"` offer are the two fields most likely to earn better SERP treatment (rich result eligibility, "free" signaling) for a tool competing against paid entries like pgMustard and EverSQL in the same search results.
+The application entity describes a free browser tool, including its JavaScript requirement, supported engines, and creator. The current markup lives in `index.html` and is checked by `src/app/__tests__/positioning.test.ts`.
 
 ## On-page disambiguation checklist (beyond hero/meta)
 

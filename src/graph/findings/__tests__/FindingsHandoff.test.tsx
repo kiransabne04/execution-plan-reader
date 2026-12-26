@@ -14,9 +14,10 @@ describe("FindingsHandoff", () => {
     window.history.replaceState(null, "", "/#private-plan-content")
     render(<FindingsHandoff engine="postgres" hasFindings />)
     const card = screen.getByTestId("findings-handoff")
-    expect(card).toHaveTextContent(/rank safe changes/)
-    expect(within(card).getByRole("link")).toHaveAttribute("href", WALSTACK_POSTGRES_URL)
-    expect(within(card).getByRole("link").getAttribute("href")).not.toContain("private-plan-content")
+    expect(card).toHaveTextContent(/recommends what to fix first/)
+    const link = within(card).getByRole("link", { name: "Explore PostgreSQL consulting" })
+    expect(link).toHaveAttribute("href", WALSTACK_POSTGRES_URL)
+    expect(link.getAttribute("href")).not.toContain("private-plan-content")
   })
 
   // Episode 36, Story 36.6

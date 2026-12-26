@@ -18,6 +18,7 @@ export interface WarningsSectionProps {
   warnings: Warning[]
   expertMode: boolean
   engine: Engine
+  hasBufferReads?: boolean
 }
 
 /** Panel section 4 ("Why this might matter here") — the specific findings
@@ -40,10 +41,10 @@ export interface WarningsSectionProps {
  *
  * The node-specific handoff appears only with a finding and is keyed to
  * this node's engine. A separate plan-wide handoff follows the summary. */
-function WarningsSectionInner({ warnings, expertMode, engine }: WarningsSectionProps) {
+function WarningsSectionInner({ warnings, expertMode, engine, hasBufferReads }: WarningsSectionProps) {
   if (warnings.length === 0) return null
   // Story 36.6: finding-aware (PostgreSQL snapshot review when relevant).
-  const callout = getFunnelCallout(engine, warnings.map((w) => w.ruleId))
+  const callout = getFunnelCallout(engine, warnings.map((w) => w.ruleId), hasBufferReads)
 
   return (
     <section className="detail-panel__section" data-testid="warnings-section">

@@ -75,6 +75,11 @@
   background: var(--pr-badge-bg, transparent);
 }
 
+.homepage-section__engine-card a {
+  color: var(--pr-text);
+  text-underline-offset: 3px;
+}
+
 .homepage-section__steps {
   list-style: none;
   margin: 0;

@@ -7,8 +7,8 @@ describe("getFunnelCallout", () => {
     expect(callout.product).toBe("walstack-postgres")
     expect(callout.url).toBe("https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff")
     expect(callout.url).toBe(WALSTACK_POSTGRES_URL)
-    expect(callout.text).toMatch(/production workload investigation/)
-    expect(callout.cta).toBe("Explore professional PostgreSQL help")
+    expect(callout.text).toMatch(/reviews your PostgreSQL workload/)
+    expect(callout.cta).toBe("Explore PostgreSQL consulting")
   })
 
   it("maps SQL Server and Snowflake to their own capability pages", () => {
@@ -31,7 +31,7 @@ describe("getFunnelCallout", () => {
 
   it("explains the clean-plan boundary without implying a diagnosis", () => {
     expect(getSummaryHandoffText("postgres", false)).toMatch(/clean plan does not rule out a production problem/)
-    expect(getSummaryHandoffText("postgres", true)).toMatch(/rank safe changes/)
+    expect(getSummaryHandoffText("postgres", true)).toMatch(/recommends what to fix first/)
   })
 })
 
@@ -64,7 +64,7 @@ describe("snapshot review hand-off", () => {
 
   it("keeps the generic hand-off for other engines and for no findings", () => {
     expect(getCallout("sqlserver", ["bad-row-estimate"]).url).not.toContain("snapshot_review")
-    expect(getCallout("postgres", []).cta).toBe("Explore professional PostgreSQL help")
+    expect(getCallout("postgres", []).cta).toBe("Explore PostgreSQL consulting")
   })
 
   it("keeps the same dismissal key as the generic PostgreSQL hand-off", () => {

@@ -7,14 +7,16 @@ export function FindingsHandoff({
   engine,
   hasFindings,
   ruleIds = [],
+  hasBufferReads = false,
 }: {
   engine: Engine
   hasFindings: boolean
   /** Story 36.6: every finding's rule id in the plan, so a PostgreSQL plan
    * with a snapshot-review-relevant finding gets that hand-off. */
   ruleIds?: readonly string[]
+  hasBufferReads?: boolean
 }) {
-  const callout = getFunnelCallout(engine, ruleIds)
+  const callout = getFunnelCallout(engine, ruleIds, hasBufferReads)
   const isSnapshotReview = callout.url !== getFunnelCallout(engine).url
   const [dismissed, setDismissed] = useState(() => isCalloutDismissed(callout.product))
   useEffect(() => onCalloutDismissed(callout.product, () => setDismissed(true)), [callout.product])

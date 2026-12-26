@@ -43,13 +43,16 @@ export const WALSTACK_POSTGRES_LANDING_URL =
 export const WALSTACK_SAMPLE_REPORT_LANDING_URL =
   "https://walstack.io/sample-report?utm_source=planreader&utm_medium=tool&utm_campaign=postgres_plan_handoff&utm_content=postgres_landing"
 export const WALSTACK_HEADER_HELP_URL =
-  "https://walstack.io/?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help"
+  "https://walstack.io/postgresql-performance-investigation?utm_source=planreader&utm_medium=tool&utm_campaign=header_professional_help"
+
+const POSTGRES_CONSULTING_TEXT =
+  "Still seeing slow queries in production? WalStack reviews your PostgreSQL workload and recommends what to fix first."
 
 const CALLOUTS: Record<Engine, FunnelCallout> = {
   postgres: {
     product: "walstack-postgres",
-    text: "A plan shows one execution. Persistent latency, CPU, locks, or connection pressure may need a production workload investigation.",
-    cta: "Explore professional PostgreSQL help",
+    text: POSTGRES_CONSULTING_TEXT,
+    cta: "Explore PostgreSQL consulting",
     url: WALSTACK_POSTGRES_URL,
   },
   sqlserver: {
@@ -111,7 +114,7 @@ const SNAPSHOT_REVIEW_TEXT: Record<SnapshotReviewTopic, string> = {
   memory:
     "Spills like this depend on memory settings and how many queries run at once. A free PostgreSQL snapshot review checks work_mem and memory pressure across the workload.",
   io:
-    "Reading from disk here may be one query or the whole cache. A free PostgreSQL snapshot review checks cache hit rates and missing indexes across your busiest queries.",
+    "This execution read blocks that were missing from PostgreSQL's buffer cache. A free PostgreSQL snapshot review checks cache hit rates and missing indexes across your busiest queries.",
   "repeated-work":
     "Repeated inner work often traces back to estimates and indexing across many queries. A free PostgreSQL snapshot review looks at the workload, not just this run.",
 }
@@ -120,17 +123,17 @@ export const SNAPSHOT_REVIEW_CTA = "Get a free PostgreSQL snapshot review"
 
 /** The snapshot-review topic for a set of PostgreSQL findings, or
  * `undefined` when none of them is one the review covers. */
-export function snapshotReviewTopic(engine: Engine, ruleIds: readonly string[]): SnapshotReviewTopic | undefined {
+export function snapshotReviewTopic(engine: Engine, ruleIds: readonly string[], hasBufferReads = false): SnapshotReviewTopic | undefined {
   if (engine !== "postgres") return undefined
   const topics = new Set(ruleIds.map((id) => SNAPSHOT_TOPIC_BY_RULE[ruleFamily(id)]).filter(Boolean))
-  return SNAPSHOT_TOPIC_PRIORITY.find((t) => topics.has(t))
+  return SNAPSHOT_TOPIC_PRIORITY.find((t) => topics.has(t) && (t !== "io" || hasBufferReads))
 }
 
 /** The hand-off for an engine. For PostgreSQL findings the snapshot review
  * covers, a finding-specific snapshot-review callout replaces the generic
  * one; it keeps the same `product` so one dismissal hides both. */
-export function getFunnelCallout(engine: Engine, ruleIds: readonly string[] = []): FunnelCallout {
-  const topic = snapshotReviewTopic(engine, ruleIds)
+export function getFunnelCallout(engine: Engine, ruleIds: readonly string[] = [], hasBufferReads = false): FunnelCallout {
+  const topic = snapshotReviewTopic(engine, ruleIds, hasBufferReads)
   if (!topic) return CALLOUTS[engine]
   return {
     product: "walstack-postgres",
@@ -143,8 +146,8 @@ export function getFunnelCallout(engine: Engine, ruleIds: readonly string[] = []
 export function getSummaryHandoffText(engine: Engine, hasFindings: boolean): string {
   if (engine === "postgres") {
     return hasFindings
-      ? "A plan shows one execution. If latency, CPU, locks, or connection pressure persist, WalStack can investigate the workload and rank safe changes."
-      : "No rule fired in this plan, but a clean plan does not rule out a production problem. If latency, CPU, locks, or connection pressure persist, WalStack can investigate the workload and rank safe changes."
+      ? POSTGRES_CONSULTING_TEXT
+      : `No rule fired in this plan, but a clean plan does not rule out a production problem. ${POSTGRES_CONSULTING_TEXT}`
   }
   return hasFindings
     ? CALLOUTS[engine].text

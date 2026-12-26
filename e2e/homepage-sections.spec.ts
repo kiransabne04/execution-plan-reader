@@ -10,6 +10,7 @@ test("all 8 homepage sections are present, below the fold, in a real page load",
   await page.goto("/")
   const sections = page.getByTestId("homepage-sections")
   await expect(sections).toBeAttached()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("SQL Execution Plan Analyzer")
 
   for (const heading of [
     "Supported Databases",
@@ -18,11 +19,12 @@ test("all 8 homepage sections are present, below the fold, in a real page load",
     "How It Works",
     "Privacy",
     "Try an Example",
-    "Learn More",
+    "How to read a SQL execution plan",
     "FAQ",
   ]) {
     await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible()
   }
+  await expect(page.getByRole("link", { name: "PostgreSQL EXPLAIN analyzer" })).toHaveAttribute("href", "/postgresql-execution-plan-analyzer")
 })
 
 // Story 02.2's sections only make sense on the empty landing state — once

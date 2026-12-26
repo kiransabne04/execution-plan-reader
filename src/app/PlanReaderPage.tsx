@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { CaretDown, CaretUp, CheckCircle, DownloadSimple, MagnifyingGlass, PlayCircle, TreeStructure } from "@phosphor-icons/react"
+import { ArrowUpRight, CaretDown, CaretUp, CheckCircle, DownloadSimple, MagnifyingGlass, PlayCircle, TreeStructure } from "@phosphor-icons/react"
 import { PasteBox } from "./PasteBox"
 import { Notice } from "./Notice"
 import { ComparePasteBox } from "./ComparePasteBox"
@@ -32,13 +32,14 @@ import {
   type PlanGraphHandle,
 } from "../graph"
 import { PlanParseError, collectNodes, type PlanNode } from "../parsers/normalize"
+import { selfTimeMs } from "../parsers/executionTotals"
 import type { PlanContext } from "../rules/types"
 import { formatNumber } from "../rules/format"
 import { collectFindingsAcrossStatements } from "../rules/findings"
 import { computeQueryHealth } from "../rules/queryHealth"
-import { pickMetricValue, type MetricKey } from "../graph/encoding"
+import { pickMetricValue } from "../graph/encoding"
 import { loadExpertMode, saveExpertMode } from "./expertModePersistence"
-import { EMPTY_STATE_SUBHEADING } from "./emptyStateCopy"
+import { EMPTY_STATE_HEADING, EMPTY_STATE_SUBHEADING } from "./emptyStateCopy"
 import { setShareLinkNoIndex } from "./robotsMeta"
 import { WALSTACK_CREATOR_URL, WALSTACK_HEADER_HELP_URL, WALSTACK_LABS_BYLINE, WALSTACK_LABS_NAME, WALSTACK_LABS_URL } from "../graph/detailPanel/funnelCallouts"
 import { HomepageSections } from "./HomepageSections"
@@ -509,25 +510,9 @@ export function PlanReaderPage() {
       ? "estimated cost"
       : "rows"
 
-  // Design review, spec §2 canvas footer's "plan metrics" group (total
-  // time, slowest node, rows, node count, plan width). Total time and
-  // node count already existed (plan-shell__metrics-strip); the other
-  // three are new here, each reusing an existing computation rather than
-  // adding a second one: `pickMetricValue` is the SAME function
-  // buildGraphElements.ts already uses for node color/size, so "the
-  // slowest node" here is guaranteed to be the same node the graph
-  // itself renders hottest. Plan width has no normalized PlanNode field
-  // (only Postgres's raw `attributes["Plan Width"]`, in bytes-per-row) —
-  // rather than fabricate one for every engine, it's read straight off
-  // the root's raw attributes and simply omitted when absent (SQL
-  // Server/Snowflake, or a Postgres TEXT plan without it), same "explicit
-  // gap, never a fabricated value" convention as the detail panel's own
-  // stat rows.
-  const metricKey: MetricKey =
-    metricLabel === "actual time" ? "actualTimeMs" : metricLabel === "estimated cost" ? "estimatedCost" : "actualRows"
-  const slowestNode = activeStatementNodes.reduce<PlanNode | undefined>((best, node) => {
-    if (!best) return node
-    return pickMetricValue(node, metricKey) > pickMetricValue(best, metricKey) ? node : best
+  const slowestNode = activeStatementNodes.reduce<{ node: PlanNode; time: number } | undefined>((best, node) => {
+    const time = selfTimeMs(node)
+    return time !== undefined && Number.isFinite(time) && (!best || time > best.time) ? { node, time } : best
   }, undefined)
   const maxRows = Math.max(0, ...activeStatementNodes.map((n) => pickMetricValue(n, "actualRows")))
   const planWidthBytes = activeStatement?.root.attributes?.["Plan Width"]
@@ -693,9 +678,8 @@ export function PlanReaderPage() {
                 href={WALSTACK_LABS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={WALSTACK_LABS_BYLINE}
               >
-                by {WALSTACK_LABS_NAME}
+                {WALSTACK_LABS_BYLINE}
               </a>
             </span>
             {/* Episode 19: every control below only means something once a
@@ -754,10 +738,11 @@ export function PlanReaderPage() {
                   href={WALSTACK_HEADER_HELP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Professional database help at WalStack"
-                  title="Professional database help at WalStack"
+                  aria-label="WalStack consulting"
+                  title="WalStack consulting"
                 >
-                  Professional help <span aria-hidden="true">↗</span>
+                  <span className="plan-shell__walstack-help-label">WalStack consulting</span>
+                  <ArrowUpRight className="plan-shell__app-bar-button-icon" aria-hidden="true" />
                 </a>
                 <button
                   type="button"
@@ -1035,6 +1020,7 @@ export function PlanReaderPage() {
                 // static SEO snapshot is checked against, so the two can't
                 // silently drift apart (see that file's own comment).
                 <main className="plan-shell__canvas plan-shell__canvas--empty" data-testid="plan-shell-canvas">
+                  <h1 className="plan-shell__empty-heading">{EMPTY_STATE_HEADING}</h1>
                   <p className="plan-shell__empty-subheading">{EMPTY_STATE_SUBHEADING}</p>
                   {ioOnlyMode ? (
                     <div className="plan-shell__io-standalone" data-testid="statistics-io-standalone">
@@ -1156,8 +1142,8 @@ export function PlanReaderPage() {
                         {slowestNode && (
                           <span className="plan-shell__canvas-metric">
                             <span className="plan-shell__canvas-metric-label">Slowest</span>
-                            <span className="plan-shell__canvas-metric-value" title={slowestNode.rawOperatorLabel}>
-                              {slowestNode.rawOperatorLabel}
+                            <span className="plan-shell__canvas-metric-value" title={slowestNode.node.rawOperatorLabel}>
+                              {slowestNode.node.rawOperatorLabel}
                             </span>
                           </span>
                         )}
